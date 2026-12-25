@@ -106,6 +106,8 @@ input[type=text],input[type=date],textarea{font:inherit;color:inherit;background
 .error{margin:.35rem 0 0;font-size:1rem;font-weight:600}.error:empty{display:none}
 
 [role=status]{margin:.75rem 0 0}[role=status]:empty{display:none}
+.pestanas{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:1.5rem}.pestanas a{display:grid;place-items:center;min-height:2.75rem;padding:.35rem .75rem;border:1.5px solid var(--campo);border-radius:.7rem;color:inherit;font-weight:600;text-decoration:none}.pestanas [aria-current]{background:var(--acento);border-color:var(--acento);color:var(--sobre-acento)}
+@media(min-width:640px){.pestanas{grid-template-columns:repeat(4,1fr)}}
 .datos{display:grid;gap:0 1.5rem}
 .total{font:600 clamp(2rem,1.3rem + 3.5vw,3rem)/1.1 var(--titulares);font-variant-numeric:tabular-nums;margin:.2rem 0 1rem;overflow-wrap:anywhere}
 .desglose{margin:0 0 1.5rem}.desglose div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1rem;padding:.5rem 0;border-bottom:1px solid var(--linea)}.desglose dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -994,12 +996,13 @@ const dosCifras = (n) => String(n).padStart(2, '0');
 /** Fecha local del dispositivo: a las 23:30 en España sigue siendo hoy. */
 const fechaLocal = (d = new Date()) => `${d.getFullYear()}-${dosCifras(d.getMonth() + 1)}-${dosCifras(d.getDate())}`;
 
+/** En euros, «1.500» solo puede ser mil quinientos: no existen las milésimas. En un porcentaje sí sería ambiguo. */
+const sinMiles = (texto) => (/^\s*[1-9]\d{0,2}(\.\d{3})+\s*$/.test(texto) ? texto.trim().replaceAll('.', '') : texto);
+
 /** Lee un importe escrito por el usuario. Vacío cuenta como 0. */
 function leerImporte(texto) {
   if (!texto.trim()) return { ok: true, cent: 0 };
-  // En euros, «1.500» solo puede ser mil quinientos: no existen las milésimas. En las calculadoras sí es ambiguo (un 1.500 %).
-  const t = texto.trim();
-  const n = parseNumero(/^[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? t.replaceAll('.', '') : t);
+  const n = parseNumero(sinMiles(texto));
   if (!n.ok) return n;
   try { return { ok: true, cent: eurosACentimos(n.valor) }; } catch (e) { return { ok: false, error: e.message }; }
 }
@@ -1039,7 +1042,7 @@ const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 /** Céntimos tal como se escriben en un campo: 1000 o 20,5. */
 const enTexto = (cent) => String(cent / 100).replace('.', ',');
 
-return { dinero, fechaLocal, leerImporte, campo, grupo, enlace, accion, formulario, volverA, plural, enTexto };
+return { dinero, fechaLocal, sinMiles, leerImporte, campo, grupo, enlace, accion, formulario, volverA, plural, enTexto };
 })();
 modulos['app/js/ahorrometro.js'] = (() => {
 // Pantallas del Ahorrómetro. Las reglas y las cuentas están en src/ahorrometro/.
@@ -1297,7 +1300,7 @@ const { h, svg } = modulos['app/js/dom.js'];
 const { euros, numero } = modulos['app/js/formato.js'];
 
 const ALTO = 250;
-const MARGEN = { arriba: 12, derecha: 14, abajo: 30, izquierda: 58 };
+const MARGEN = { arriba: 12, derecha: 14, abajo: 30, izquierda: 64 };
 
 /** Marcas «redondas» (1, 2, 2,5 o 5 por potencia de diez) que cubren [min, max]. */
 function marcas(min, max, cuantas) {
@@ -1452,6 +1455,98 @@ function seccion(s, glosario) {
 }
 
 return { abrirTermino, botonTermino, trocear, tabla, agrupar, seccion };
+})();
+modulos['app/js/calculadora.js'] = (() => {
+// Pantalla común de las calculadoras. Qué pide y qué cuenta cada una está en calculadoras.js.
+const { parseNumero } = modulos['src/lib/numero.js'];
+const { tabla } = modulos['app/js/bloques.js'];
+const { h } = modulos['app/js/dom.js'];
+const { euros } = modulos['app/js/formato.js'];
+const { grafico } = modulos['app/js/grafico.js'];
+const { sinMiles } = modulos['app/js/piezas.js'];
+
+/** Lee los textos y calcula. Devuelve también la entrada en números. */
+function calcular(calc, textos) {
+  const entrada = {};
+  const errores = {};
+  for (const { id, unidad } of calc.campos) {
+    const n = parseNumero(unidad === '€' ? sinMiles(textos[id]) : textos[id]);
+    if (n.ok) entrada[id] = n.valor;
+    else errores[id] = n.error;
+  }
+  if (Object.keys(errores).length) return { ok: false, errores };
+  return { ...calc.calcular(entrada), entrada };
+}
+
+function resultado(calc, r) {
+  const c = calc.contar(r, r.entrada);
+  return [
+    h('p', { class: 'nota', style: 'margin:0' }, c.rotulo),
+    h('p', { class: 'total' }, euros(c.total)),
+    h('dl', { class: 'desglose' }, c.desglose.map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, v)))),
+    h('section', { class: 'bloque' }, h('h2', null, 'Qué significa'), c.explicacion.filter(Boolean).map((x) => h('p', null, x))),
+    // Por encima de lo que se puede rotular, el gráfico no enseña nada: queda la tabla.
+    c.grafico && grafico(c.grafico),
+    h('details', null, h('summary', null, 'Tabla año a año'), h('div', { class: 'desplaza' }, tabla(c.columnas, c.filas))),
+    h('details', null, h('summary', null, 'Qué supone este cálculo'), h('ul', null, r.hipotesis.map((x) => h('li', null, x)))),
+  ];
+}
+
+function pantallaCalculadora(calc, progreso) {
+  const { campos, prefijo } = calc;
+  const guardado = progreso.calculadora ?? {};
+  // Cada calculadora guarda sus datos con su prefijo, para no mezclarlos con los de las demás.
+  const textos = Object.fromEntries(campos.map(({ id }) => [id, guardado[prefijo + id] ?? calc.iniciales[id]]));
+  const salida = h('div');
+  const aviso = h('p', { class: 'nota', role: 'status' });
+  const general = h('p', { class: 'error', role: 'alert' });
+  const errores = Object.fromEntries(campos.map((c) => [c.id, h('p', { class: 'error', id: `error-${c.id}` })]));
+  const entradas = Object.fromEntries(campos.map((c) => [c.id, h('input', {
+    // El teclado decimal de algunos móviles no tiene signo menos, y una rentabilidad puede ser negativa.
+    type: 'text', inputmode: c.id === 'plazoAnios' ? 'numeric' : c.id === 'rentabilidadBruta' ? 'text' : 'decimal', id: c.id, autocomplete: 'off', value: textos[c.id],
+    'aria-describedby': `ayuda-${c.id} error-${c.id}`,
+    oninput: (e) => {
+      textos[c.id] = e.target.value;
+      progreso.calculadora = { ...progreso.calculadora, ...Object.fromEntries(campos.map(({ id }) => [prefijo + id, textos[id]])) };
+      actualizar(false);
+    },
+    onchange: () => actualizar(true),
+  })]));
+
+  // Mientras se escribe no se riñe: los errores salen al terminar cada dato o al pulsar «Calcular».
+  function actualizar(mostrarErrores) {
+    const r = calcular(calc, textos);
+    for (const { id } of campos) {
+      const mal = !r.ok && r.errores[id];
+      if (mal && !mostrarErrores) continue;
+      errores[id].textContent = mal || '';
+      entradas[id].setAttribute('aria-invalid', mal ? 'true' : 'false');
+    }
+    if (r.ok || mostrarErrores) general.textContent = r.errores?.general ?? '';
+    if (r.ok) salida.replaceChildren(...resultado(calc, r).filter(Boolean));
+    else salida.replaceChildren(h('p', { class: 'nota' }, 'El resultado aparecerá cuando todos los datos sean válidos.'));
+    if (mostrarErrores) aviso.textContent = r.ok ? calc.contar(r, r.entrada).aviso : '';
+    return r;
+  }
+
+  const formulario = h('form', {
+    novalidate: true,
+    onsubmit: (e) => {
+      e.preventDefault();
+      const r = actualizar(true);
+      if (r.ok) salida.scrollIntoView({ block: 'start' });
+      else (entradas[campos.find((c) => r.errores[c.id])?.id] ?? entradas[campos[0].id]).focus();
+    },
+  },
+  h('div', { class: 'datos' }, campos.map((c) => h('div', { class: 'campo' },
+    h('label', { for: c.id }, c.etiqueta), h('small', { id: `ayuda-${c.id}` }, c.ayuda),
+    h('div', { class: 'caja' }, entradas[c.id], h('span', null, c.unidad)), errores[c.id]))),
+  general, h('button', { class: 'boton' }, 'Calcular'), aviso);
+  actualizar(false);
+  return [formulario, h('section', { class: 'bloque', 'aria-label': 'Resultado' }, salida)];
+}
+
+return { calcular, pantallaCalculadora };
 })();
 modulos['src/lib/financiero.js'] = (() => {
 // Fórmulas financieras básicas, puras y sin dependencias.
@@ -1610,104 +1705,452 @@ function calcularC1(e) {
 
 return { FRECUENCIAS, MOMENTOS, LIMITES, validarC1, saldoRecurrenciaC1, hipotesisC1, calcularC1 };
 })();
-modulos['app/js/calculadora.js'] = (() => {
-// Pantalla de la calculadora C1. El cálculo es de src/calculators/c1.js.
-const { calcularC1 } = modulos['src/calculators/c1.js'];
-const { parseNumero } = modulos['src/lib/numero.js'];
-const { tabla } = modulos['app/js/bloques.js'];
-const { h } = modulos['app/js/dom.js'];
-const { euros } = modulos['app/js/formato.js'];
-const { grafico } = modulos['app/js/grafico.js'];
+modulos['src/calculators/comun.js'] = (() => {
+// Utilidades comunes de las calculadoras C2 a C4 (reglas comunes de la especificación, sección 9.0).
 
-const CAMPOS = [
-  { id: 'capitalInicial', etiqueta: 'Capital inicial', unidad: '€', ayuda: 'El dinero con el que empiezas. Puede ser 0.' },
-  { id: 'aportacion', etiqueta: 'Aportación cada año', unidad: '€', ayuda: 'Al final de cada año. Puede ser 0.' },
-  { id: 'tasaAnual', etiqueta: 'Tipo de interés anual supuesto', unidad: '%', ayuda: 'Una hipótesis tuya, igual todos los años.' },
-  { id: 'plazoAnios', etiqueta: 'Plazo', unidad: 'años', ayuda: 'Un número entero, de 1 a 100.' },
-];
-const INICIALES = { capitalInicial: '1000', aportacion: '500', tasaAnual: '3', plazoAnios: '10' };
+const IMPORTE_MAX = 1_000_000_000;
 
-/** Lee los textos y calcula. Con aportación y capitalización anuales, como en la lección 1.5. */
-function calcular(textos) {
-  const entrada = { frecuencia: 1, momento: 'final' };
-  const errores = {};
-  for (const { id } of CAMPOS) {
-    const n = parseNumero(textos[id]);
-    if (n.ok) entrada[id] = n.valor;
-    else errores[id] = n.error;
-  }
-  if (Object.keys(errores).length) return { ok: false, errores };
-  return calcularC1(entrada);
+const esNumero = (x) => typeof x === 'number' && Number.isFinite(x);
+const esEntero = (x) => esNumero(x) && Number.isInteger(x);
+
+/** Valida un importe en euros: número finito entre 0 y 1.000.000.000. Devuelve un mensaje o null. */
+function validarImporte(valor, etiqueta, { mayorQueCero = false } = {}) {
+  if (!esNumero(valor)) return `${etiqueta}: introduce un número válido.`;
+  if (valor < 0) return `${etiqueta}: no puede ser negativo.`;
+  if (mayorQueCero && valor === 0) return `${etiqueta}: debe ser mayor que 0.`;
+  if (valor > IMPORTE_MAX) return `${etiqueta}: el máximo es 1.000.000.000.`;
+  return null;
 }
 
-function resultado(r) {
-  const anios = r.tablaAnual;
-  const serie = (nombre, inicial, campo) => ({ nombre, puntos: [[0, inicial], ...anios.map((a) => [a.anio, a[campo]])] });
+/** Valida un porcentaje dentro de [min, max]. Devuelve un mensaje o null. */
+function validarPorcentaje(valor, etiqueta, min, max) {
+  if (!esNumero(valor)) return `${etiqueta}: introduce un número válido.`;
+  if (valor < min || valor > max) return `${etiqueta}: debe estar entre ${min} % y ${max} %.`;
+  return null;
+}
+
+/** Valida un plazo en años enteros dentro de [min, max]. Devuelve un mensaje o null. */
+function validarPlazo(valor, min, max) {
+  if (!esEntero(valor)) return 'Plazo: introduce un número entero de años.';
+  if (valor < min || valor > max) return `Plazo: debe estar entre ${min} y ${max} años.`;
+  return null;
+}
+
+return { IMPORTE_MAX, esNumero, esEntero, validarImporte, validarPorcentaje, validarPlazo };
+})();
+modulos['src/calculators/c2.js'] = (() => {
+// C2. Inflación y rentabilidad real. Especificación: Fase 0, sección 9.2.
+// Lógica pura. Rentabilidad e inflación se introducen en % y son tasas anuales efectivas y constantes.
+
+const { esNumero, validarImporte, validarPorcentaje, validarPlazo } = modulos['src/calculators/comun.js'];
+
+const LIMITES = Object.freeze({ tasaMin: -50, tasaMax: 1000, plazoMin: 1, plazoMax: 100 });
+
+/**
+ * Entradas: rentabilidadNominal (%), inflacion (%), y opcionalmente capital (€) y plazoAnios (entero).
+ * Si se indica capital, el plazo es obligatorio.
+ */
+function validarC2(e) {
+  const entrada = e ?? {};
+  const errores = {};
+  const eR = validarPorcentaje(entrada.rentabilidadNominal, 'Rentabilidad nominal', LIMITES.tasaMin, LIMITES.tasaMax);
+  if (eR) errores.rentabilidadNominal = eR;
+  const eI = validarPorcentaje(entrada.inflacion, 'Inflación', LIMITES.tasaMin, LIMITES.tasaMax);
+  if (eI) errores.inflacion = eI;
+  if (esNumero(entrada.inflacion) && 1 + entrada.inflacion / 100 <= 0) errores.inflacion = 'Inflación: debe ser mayor que −100 %.';
+
+  const hayCapital = entrada.capital !== undefined && entrada.capital !== null;
+  const hayPlazo = entrada.plazoAnios !== undefined && entrada.plazoAnios !== null;
+  if (hayCapital) {
+    const eC = validarImporte(entrada.capital, 'Capital');
+    if (eC) errores.capital = eC;
+    if (!hayPlazo) errores.plazoAnios = 'Plazo: es obligatorio si indicas un capital.';
+  }
+  if (hayPlazo) {
+    const eP = validarPlazo(entrada.plazoAnios, LIMITES.plazoMin, LIMITES.plazoMax);
+    if (eP) errores.plazoAnios = eP;
+  }
+  return errores;
+}
+
+const HIPOTESIS_C2 = Object.freeze([
+  'La rentabilidad y la inflación son tasas anuales efectivas y se mantienen constantes. La inflación futura no se conoce: lo que introduces es una hipótesis, no una previsión.',
+  'Si tu tipo es nominal con capitalización periódica, conviértelo antes a tasa anual equivalente.',
+  'Resultado bruto: no incluye impuestos ni comisiones.',
+  'Cálculo ilustrativo: no es una recomendación ni se adapta a tu situación personal.',
+]);
+
+function calcularC2(e) {
+  const errores = validarC2(e);
+  if (Object.keys(errores).length > 0) return { ok: false, errores };
+
+  const r = e.rentabilidadNominal / 100;
+  const pi = e.inflacion / 100;
+  const real = (r - pi) / (1 + pi); // igual que (1 + r) / (1 + π) − 1, sin cancelación cuando r ≈ π
+  const aprox = r - pi;
+  const salida = {
+    ok: true,
+    rentabilidadRealPct: real * 100,
+    aproximacionPct: aprox * 100,
+    diferenciaAproximacionPp: (aprox - real) * 100, // aproximación − exacta, en puntos porcentuales
+    avisos: real < 0 ? ['En este supuesto, el poder adquisitivo disminuye.'] : [],
+    hipotesis: HIPOTESIS_C2,
+  };
+
+  if (e.capital !== undefined && e.capital !== null) {
+    const T = e.plazoAnios;
+    const vfNominal = e.capital * Math.pow(1 + r, T);
+    const vfReal = vfNominal / Math.pow(1 + pi, T);
+    salida.valorFinalNominal = vfNominal;
+    salida.valorFinalEnEurosDeHoy = vfReal;
+    salida.variacionPoderAdquisitivo = vfReal - e.capital;
+    salida.tablaAnual = Array.from({ length: T }, (_, k) => {
+      const anio = k + 1;
+      const nominal = e.capital * Math.pow(1 + r, anio);
+      return { anio, nominal, enEurosDeHoy: nominal / Math.pow(1 + pi, anio) };
+    });
+  }
+  return salida;
+}
+
+return { LIMITES, validarC2, HIPOTESIS_C2, calcularC2 };
+})();
+modulos['src/calculators/c3.js'] = (() => {
+// C3. Préstamo e hipoteca, sistema francés. Especificación: Fase 0, sección 9.3.
+// El cálculo usa el tipo nominal (TIN) dividido entre las cuotas al año. La TAE es solo un resultado.
+
+const { esNumero, validarImporte, validarPorcentaje, validarPlazo } = modulos['src/calculators/comun.js'];
+
+const PERIODICIDADES = Object.freeze([12, 4, 2, 1]);
+const SISTEMAS = Object.freeze(['frances']);
+const LIMITES = Object.freeze({ tinMin: 0, tinMax: 100, plazoMin: 1, plazoMax: 50 });
+
+/** Entradas: importe (€), tipoNominalAnual (%), plazoAnios (entero), periodicidad (12 por defecto), sistema ('frances' por defecto). */
+function validarC3(e) {
+  const entrada = e ?? {};
+  const errores = {};
+  const eL = validarImporte(entrada.importe, 'Importe', { mayorQueCero: true });
+  if (eL) errores.importe = eL;
+  const eJ = validarPorcentaje(entrada.tipoNominalAnual, 'Tipo nominal anual (TIN)', LIMITES.tinMin, LIMITES.tinMax);
+  if (eJ) errores.tipoNominalAnual = eJ;
+  const eT = validarPlazo(entrada.plazoAnios, LIMITES.plazoMin, LIMITES.plazoMax);
+  if (eT) errores.plazoAnios = eT;
+  const p = entrada.periodicidad ?? 12;
+  if (!PERIODICIDADES.includes(p)) errores.periodicidad = 'Periodicidad: elige mensual, trimestral, semestral o anual.';
+  const s = entrada.sistema ?? 'frances';
+  if (!SISTEMAS.includes(s)) errores.sistema = 'Sistema de amortización: en esta versión solo está disponible el sistema francés.';
+  return errores;
+}
+
+function hipotesisC3(periodicidad) {
   return [
-    h('p', { class: 'nota', style: 'margin:0' }, `Saldo al cabo de ${anios.length} ${anios.length === 1 ? 'año' : 'años'}, si se cumplen las hipótesis`),
-    h('p', { class: 'total' }, euros(r.saldoFinal)),
-    h('dl', { class: 'desglose' },
-      [['Capital inicial', r.capitalInicial], ['Aportaciones tuyas', r.aportaciones], ['Intereses', r.intereses]].map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, euros(v))))),
-    // Por encima de lo que se puede rotular, el gráfico no enseña nada: queda la tabla.
-    r.saldoFinal < 1e15 && grafico({
-      apilado: true,
-      series: [serie('Puesto por ti', r.capitalInicial, 'aportadoAcumulado'), serie('Intereses', 0, 'interesesAcumulados')],
-      alternativaTexto: `Gráfico del saldo por años, separado en dos partes. Al final, ${euros(r.aportadoTotal)} los has puesto tú y ${euros(r.intereses)} son intereses. La tabla año a año tiene las mismas cifras.`,
-    }),
-    h('section', { class: 'bloque' }, h('h2', null, 'Qué supone este cálculo'), h('ul', null, r.hipotesis.map((x) => h('li', null, x)))),
-    h('details', null, h('summary', null, 'Tabla año a año'), h('div', { class: 'desplaza' },
-      tabla(['Año', 'Puesto por ti (€)', 'Intereses (€)', 'Saldo (€)'], anios.map((a) => [String(a.anio), a.aportadoAcumulado, a.interesesAcumulados, a.saldo])))),
+    'El tipo es fijo durante todo el plazo. Es una hipótesis: no describe una hipoteca de tipo variable.',
+    `Las cuotas son iguales y vencidas (${periodicidad} al año): la primera se paga un periodo después de la concesión. No se usan días reales.`,
+    'La fórmula usa el tipo nominal (TIN) dividido entre las cuotas al año. La TAE oficial de un préstamo real se calcula de otra forma: incluye además comisiones y gastos.',
+    'No se incluyen comisiones, gastos, seguros ni amortizaciones anticipadas.',
+    'El total pagado y los intereses se calculan con la cuota sin redondear; la cuota mostrada está redondeada, así que la cuota multiplicada por el número de cuotas puede diferir en céntimos.',
+    'Cálculo ilustrativo: no es una recomendación ni se adapta a tu situación personal.',
   ];
 }
 
-function pantallaCalculadora(progreso) {
-  const textos = { ...INICIALES, ...progreso.calculadora };
-  const salida = h('div');
-  const aviso = h('p', { class: 'nota', role: 'status' });
-  const general = h('p', { class: 'error', role: 'alert' });
-  const error = (id) => h('p', { class: 'error', id: `error-${id}` });
-  const errores = Object.fromEntries(CAMPOS.map((c) => [c.id, error(c.id)]));
-  const entradas = Object.fromEntries(CAMPOS.map((c) => [c.id, h('input', {
-    type: 'text', inputmode: c.id === 'plazoAnios' ? 'numeric' : 'decimal', id: c.id, autocomplete: 'off', value: textos[c.id],
-    'aria-describedby': `ayuda-${c.id} error-${c.id}`,
-    oninput: (e) => { textos[c.id] = e.target.value; progreso.calculadora = textos; actualizar(false); },
-    onchange: () => actualizar(true),
-  })]));
-
-  // Mientras se escribe no se riñe: los errores salen al terminar cada dato o al pulsar «Calcular».
-  function actualizar(mostrarErrores) {
-    const r = calcular(textos);
-    for (const { id } of CAMPOS) {
-      const mal = !r.ok && r.errores[id];
-      if (mal && !mostrarErrores) continue;
-      errores[id].textContent = mal || '';
-      entradas[id].setAttribute('aria-invalid', mal ? 'true' : 'false');
-    }
-    if (r.ok || mostrarErrores) general.textContent = r.errores?.general ?? '';
-    if (r.ok) salida.replaceChildren(...resultado(r).filter(Boolean));
-    else salida.replaceChildren(h('p', { class: 'nota' }, 'El resultado aparecerá cuando los cuatro datos sean válidos.'));
-    if (mostrarErrores) aviso.textContent = r.ok ? `Calculado: ${euros(r.saldoFinal)}, de los que ${euros(r.intereses)} son intereses.` : '';
-    return r;
-  }
-
-  const formulario = h('form', {
-    novalidate: true,
-    onsubmit: (e) => {
-      e.preventDefault();
-      const r = actualizar(true);
-      if (r.ok) salida.scrollIntoView({ block: 'start' });
-      else (entradas[CAMPOS.find((c) => r.errores[c.id])?.id] ?? entradas.capitalInicial).focus();
-    },
-  },
-  h('div', { class: 'datos' }, CAMPOS.map((c) => h('div', { class: 'campo' },
-    h('label', { for: c.id }, c.etiqueta), h('small', { id: `ayuda-${c.id}` }, c.ayuda),
-    h('div', { class: 'caja' }, entradas[c.id], h('span', null, c.unidad)), errores[c.id]))),
-  general, h('button', { class: 'boton' }, 'Calcular'), aviso);
-  actualizar(false);
-  return [formulario, h('section', { class: 'bloque', 'aria-label': 'Resultado' }, salida)];
+/**
+ * Cuota constante del sistema francés: L · i / (1 − (1 + i)^−n). i = tipo por periodo (tanto por uno); n = número de cuotas.
+ * Se calcula con log1p y expm1 para no perder precisión con tipos muy pequeños.
+ */
+function cuotaFrancesa(importe, i, n) {
+  return i === 0 ? importe / n : (importe * i) / -Math.expm1(-n * Math.log1p(i));
 }
 
-return { calcular, pantallaCalculadora };
+/**
+ * Saldo pendiente tras k cuotas, en una forma numéricamente estable:
+ * L · (1 − (1 + i)^−(n − k)) / (1 − (1 + i)^−n), equivalente a L · ((1+i)^n − (1+i)^k) / ((1+i)^n − 1).
+ * La forma clásica L(1+i)^k − C((1+i)^k − 1)/i resta dos números enormes casi iguales con tipos y plazos altos.
+ */
+function saldoPendienteC3(importe, i, n, k) {
+  if (k >= n) return 0;
+  if (i === 0) return importe * (1 - k / n);
+  const ln = Math.log1p(i);
+  return (importe * -Math.expm1(-(n - k) * ln)) / -Math.expm1(-n * ln);
+}
+
+/** Forma clásica del saldo, solo para contrastar en las pruebas con tipos y plazos moderados. */
+function saldoCerradoClasicoC3(importe, i, n, k) {
+  const cuota = i === 0 ? importe / n : (importe * i) / (1 - Math.pow(1 + i, -n));
+  return i === 0 ? importe - cuota * k : importe * Math.pow(1 + i, k) - (cuota * (Math.pow(1 + i, k) - 1)) / i;
+}
+
+function calcularC3(e) {
+  const errores = validarC3(e);
+  if (Object.keys(errores).length > 0) return { ok: false, errores };
+
+  const p = e.periodicidad ?? 12;
+  const i = e.tipoNominalAnual / 100 / p;
+  const n = e.plazoAnios * p;
+  const cuota = cuotaFrancesa(e.importe, i, n);
+
+  const tabla = [];
+  let saldoPrevio = e.importe;
+  for (let k = 1; k <= n; k++) {
+    const saldo = saldoPendienteC3(e.importe, i, n, k);
+    tabla.push({ periodo: k, cuota, intereses: saldoPrevio * i, capital: saldoPrevio - saldo, saldo });
+    saldoPrevio = saldo;
+  }
+  return {
+    ok: true,
+    cuota,
+    totalPagado: n * cuota,
+    interesesTotales: n * cuota - e.importe,
+    tinPct: e.tipoNominalAnual,
+    taeCapitalizacionPct: Math.expm1(p * Math.log1p(i)) * 100,
+    numeroCuotas: n,
+    tabla,
+    hipotesis: hipotesisC3(p),
+  };
+}
+
+return { PERIODICIDADES, SISTEMAS, LIMITES, validarC3, hipotesisC3, cuotaFrancesa, saldoPendienteC3, saldoCerradoClasicoC3, calcularC3 };
+})();
+modulos['src/calculators/c4.js'] = (() => {
+// C4. Impacto de las comisiones. Especificación: Fase 0, sección 9.4.
+// Periodos anuales. Cada año: el saldo crece con la rentabilidad bruta g, se descuenta la comisión c
+// sobre el saldo resultante y, al final del año, se añade la aportación (que no paga comisión ese año).
+
+const { esNumero, validarImporte, validarPorcentaje, validarPlazo } = modulos['src/calculators/comun.js'];
+
+const LIMITES = Object.freeze({ gMin: -50, gMax: 100, cMin: 0, cMax: 10, plazoMin: 1, plazoMax: 100 });
+
+/** Entradas: capitalInicial, aportacionAnual (€), rentabilidadBruta (%), comisionAnual (%), plazoAnios (entero). */
+function validarC4(e) {
+  const entrada = e ?? {};
+  const errores = {};
+  const eP0 = validarImporte(entrada.capitalInicial, 'Capital inicial');
+  if (eP0) errores.capitalInicial = eP0;
+  const eA = validarImporte(entrada.aportacionAnual, 'Aportación anual');
+  if (eA) errores.aportacionAnual = eA;
+  if (!eP0 && !eA && entrada.capitalInicial === 0 && entrada.aportacionAnual === 0) errores.general = 'Introduce un capital inicial o una aportación mayor que 0.';
+  const eG = validarPorcentaje(entrada.rentabilidadBruta, 'Rentabilidad bruta', LIMITES.gMin, LIMITES.gMax);
+  if (eG) errores.rentabilidadBruta = eG;
+  const eC = validarPorcentaje(entrada.comisionAnual, 'Comisión anual', LIMITES.cMin, LIMITES.cMax);
+  if (eC) errores.comisionAnual = eC;
+  const eT = validarPlazo(entrada.plazoAnios, LIMITES.plazoMin, LIMITES.plazoMax);
+  if (eT) errores.plazoAnios = eT;
+  return errores;
+}
+
+const HIPOTESIS_C4 = Object.freeze([
+  'La rentabilidad bruta es constante todos los años. Es una hipótesis de cálculo: no describe cómo se comportan las inversiones reales ni es una característica normal o garantizada.',
+  'La comisión es un porcentaje anual del patrimonio, descontado cada año sobre el saldo tras la rentabilidad. Puedes sumar en ella varios costes anuales.',
+  'La aportación se hace al final de cada año y no paga comisión el año en que se ingresa.',
+  'No se modelan comisiones de entrada o salida ni impuestos.',
+  'Cálculo ilustrativo: no es una recomendación ni se adapta a tu situación personal.',
+]);
+
+/** Saldo con comisión en forma cerrada: P0·q^T + A·(q^T − 1)/(q − 1), con q = (1 + g)(1 − c). */
+function saldoCerradoC4(capital, aportacion, g, c, T) {
+  const qm1 = g - c - g * c; // q − 1 sin cancelación
+  if (qm1 === 0) return capital + aportacion * T;
+  const crecimiento = Math.expm1(T * Math.log1p(qm1)); // q^T − 1
+  return capital * (crecimiento + 1) + (aportacion * crecimiento) / qm1;
+}
+
+function calcularC4(e) {
+  const errores = validarC4(e);
+  if (Object.keys(errores).length > 0) return { ok: false, errores };
+
+  const g = e.rentabilidadBruta / 100;
+  const c = e.comisionAnual / 100;
+  const A = e.aportacionAnual;
+  let sin = e.capitalInicial;
+  let con = e.capitalInicial;
+  let comisionesAcumuladas = 0;
+  const tablaAnual = [];
+  for (let anio = 1; anio <= e.plazoAnios; anio++) {
+    const antesDeComision = con * (1 + g);
+    comisionesAcumuladas += antesDeComision * c;
+    con = antesDeComision * (1 - c) + A;
+    sin = sin * (1 + g) + A;
+    tablaAnual.push({ anio, saldoSinComision: sin, saldoConComision: con, diferencia: sin - con, comisionesAcumuladas });
+  }
+  const diferencia = sin - con;
+  return {
+    ok: true,
+    saldoSinComision: sin,
+    saldoConComision: con,
+    diferencia,
+    diferenciaRelativaPct: sin > 0 ? (diferencia / sin) * 100 : 0,
+    comisionesDirectas: comisionesAcumuladas,
+    costeDeOportunidad: diferencia - comisionesAcumuladas,
+    rentabilidadNetaEquivalentePct: ((1 + g) * (1 - c) - 1) * 100,
+    tablaAnual,
+    hipotesis: HIPOTESIS_C4,
+  };
+}
+
+return { LIMITES, validarC4, HIPOTESIS_C4, saldoCerradoC4, calcularC4 };
+})();
+modulos['app/js/calculadoras.js'] = (() => {
+// Las cuatro calculadoras: qué pide cada una y cómo se cuenta su resultado. Los cálculos están en src/calculators/.
+const { calcularC1 } = modulos['src/calculators/c1.js'];
+const { calcularC2 } = modulos['src/calculators/c2.js'];
+const { calcularC3 } = modulos['src/calculators/c3.js'];
+const { calcularC4 } = modulos['src/calculators/c4.js'];
+const { euros, numero } = modulos['app/js/formato.js'];
+
+const pct = (n) => `${numero(n)}\u00a0%`;
+const anios = (n) => `${n} ${n === 1 ? 'año' : 'años'}`;
+const serie = (nombre, inicial, filas, campo) => ({ nombre, puntos: [[0, inicial], ...filas.map((f) => [f.anio, f[campo]])] });
+/** Reparto de cada 100 € que siempre suma 100. */
+const deCada100 = (parte, total) => { const p = Math.round((100 * parte) / total); return [p, 100 - p]; };
+const PLAZO = { id: 'plazoAnios', etiqueta: 'Plazo', unidad: 'años', ayuda: 'Un número entero, de 1 a 100.' };
+
+/** Los intereses del cuadro de amortización, agrupados por años. */
+function porAnios(tabla, cuotasAlAnio = 12) {
+  const r = [];
+  for (const f of tabla) {
+    const i = Math.ceil(f.periodo / cuotasAlAnio) - 1;
+    r[i] ??= { anio: i + 1, intereses: 0, capital: 0, saldo: 0 };
+    r[i].intereses += f.intereses;
+    r[i].capital += f.capital;
+    r[i].saldo = f.saldo;
+  }
+  return r;
+}
+
+const interes = {
+  ruta: '#calculadora', boton: 'Ahorro', titulo: 'Interés compuesto con aportaciones', prefijo: '',
+  intro: 'Cambia un dato cada vez y mira qué parte del saldo has puesto tú y qué parte son intereses.',
+  campos: [
+    { id: 'capitalInicial', etiqueta: 'Capital inicial', unidad: '€', ayuda: 'El dinero con el que empiezas. Puede ser 0.' },
+    { id: 'aportacion', etiqueta: 'Aportación cada año', unidad: '€', ayuda: 'Al final de cada año. Puede ser 0.' },
+    { id: 'tasaAnual', etiqueta: 'Tipo de interés anual supuesto', unidad: '%', ayuda: 'Una hipótesis tuya, igual todos los años.' },
+    PLAZO,
+  ],
+  iniciales: { capitalInicial: '1000', aportacion: '500', tasaAnual: '3', plazoAnios: '10' },
+  // Con aportación y capitalización anuales, como en la lección 1.5.
+  calcular: (e) => calcularC1({ ...e, frecuencia: 1, momento: 'final' }),
+  contar(r, e) {
+    const t = r.tablaAnual;
+    const [tuyo, intereses] = deCada100(r.aportadoTotal, r.saldoFinal);
+    const ultimo = t.at(-1).interesesAcumulados - (t.at(-2)?.interesesAcumulados ?? 0);
+    return {
+      rotulo: `Saldo al cabo de ${anios(e.plazoAnios)}, si se cumplen las hipótesis`, total: r.saldoFinal,
+      desglose: [['Capital inicial', euros(r.capitalInicial)], ['Aportaciones tuyas', euros(r.aportaciones)], ['Intereses', euros(r.intereses)]],
+      explicacion: e.tasaAnual === 0 ? ['Con un tipo del 0 % no hay intereses: el saldo es justo lo que has puesto.'] : [
+        `De cada 100 € del saldo, unos ${tuyo} los has puesto tú y unos ${intereses} son intereses.`,
+        e.plazoAnios > 1 && `El primer año se generan ${euros(t[0].interesesAcumulados)} de intereses y el último, ${euros(ultimo)}. Crecen porque se calculan sobre un saldo cada vez mayor, que incluye los intereses anteriores${e.aportacion > 0 ? ' y tus aportaciones' : ''}.`,
+      ],
+      aviso: `Calculado: ${euros(r.saldoFinal)}, de los que ${euros(r.intereses)} son intereses.`,
+      grafico: r.saldoFinal < 1e15 && {
+        apilado: true,
+        series: [serie('Puesto por ti', r.capitalInicial, t, 'aportadoAcumulado'), serie('Intereses', 0, t, 'interesesAcumulados')],
+        alternativaTexto: `Gráfico del saldo por años, separado en dos partes. Al final, ${euros(r.aportadoTotal)} los has puesto tú y ${euros(r.intereses)} son intereses. La tabla año a año tiene las mismas cifras.`,
+      },
+      columnas: ['Año', 'Puesto por ti (€)', 'Intereses (€)', 'Saldo (€)'], filas: t.map((a) => [String(a.anio), a.aportadoAcumulado, a.interesesAcumulados, a.saldo]),
+    };
+  },
+};
+
+const inflacion = {
+  ruta: '#calculadora-inflacion', boton: 'Inflación', titulo: 'Qué comprará tu dinero', prefijo: 'inflacion-',
+  intro: 'Mira cuánto podrá comprar una cantidad dentro de unos años si suben los precios. Pon un 0 en el interés para ver qué pasa con el dinero parado.',
+  campos: [
+    { id: 'capital', etiqueta: 'Cantidad de dinero', unidad: '€', ayuda: 'Lo que tienes hoy.' },
+    { id: 'rentabilidadNominal', etiqueta: 'Interés o rentabilidad anual supuestos', unidad: '%', ayuda: 'Cuánto crece tu dinero al año. Puede ser 0.' },
+    { id: 'inflacion', etiqueta: 'Inflación anual supuesta', unidad: '%', ayuda: 'Cuánto suben los precios al año. Nadie conoce la futura.' },
+    PLAZO,
+  ],
+  iniciales: { capital: '1000', rentabilidadNominal: '1', inflacion: '2', plazoAnios: '10' },
+  calcular: calcularC2,
+  contar(r, e) {
+    const real = r.rentabilidadRealPct;
+    const [nominal, hoy] = [euros(r.valorFinalNominal), euros(r.valorFinalEnEurosDeHoy)];
+    return {
+      rotulo: `Lo que podrá comprar dentro de ${anios(e.plazoAnios)}, en euros de hoy`, total: r.valorFinalEnEurosDeHoy,
+      desglose: [['Cantidad de hoy', euros(e.capital)], [`Cantidad dentro de ${anios(e.plazoAnios)}`, nominal], ['Crecimiento anual descontando la inflación', pct(real)]],
+      explicacion: [
+        `En la cuenta verías ${nominal}, pero con ese dinero podrías comprar lo mismo que hoy con ${hoy}.`,
+        Math.abs(real) < 0.005 ? 'Tu dinero crece casi al mismo ritmo que los precios: compra prácticamente lo mismo que al principio.'
+          : real < 0 ? `Los precios suben más deprisa que tu dinero. Por eso ${e.rentabilidadNominal > 0 ? 'tienes más euros y aun así' : ''} compras menos que al principio.`.replace('  ', ' ')
+            : 'Tu dinero crece más deprisa que los precios. Por eso puedes comprar algo más que al principio.',
+        Math.abs(r.diferenciaAproximacionPp) >= 0.005 && `Restar los dos porcentajes daría ${pct(r.aproximacionPct)}. Es una aproximación: el cálculo exacto da ${pct(real)}, porque el dinero que ganas también compra a los precios nuevos.`,
+      ],
+      aviso: `Calculado: comprará lo mismo que hoy con ${hoy}.`,
+      grafico: r.valorFinalNominal < 1e15 && r.valorFinalEnEurosDeHoy < 1e15 && e.capital > 0 && {
+        series: [serie('Euros en la cuenta', e.capital, r.tablaAnual, 'nominal'), serie('Lo que compran, en euros de hoy', e.capital, r.tablaAnual, 'enEurosDeHoy')],
+        alternativaTexto: `Gráfico con dos líneas que parten de ${euros(e.capital)}. Al final, en la cuenta hay ${nominal} y compran lo mismo que hoy ${hoy}. La tabla año a año tiene las mismas cifras.`,
+      },
+      columnas: ['Año', 'En la cuenta (€)', 'En euros de hoy (€)'], filas: r.tablaAnual.map((a) => [String(a.anio), a.nominal, a.enEurosDeHoy]),
+    };
+  },
+};
+
+const prestamo = {
+  ruta: '#calculadora-prestamo', boton: 'Préstamo', titulo: 'Cuánto cuesta un préstamo', prefijo: 'prestamo-',
+  intro: 'Calcula la cuota de un préstamo de tipo fijo y qué parte de lo que pagas son intereses. Prueba a cambiar solo el plazo.',
+  campos: [
+    { id: 'importe', etiqueta: 'Dinero prestado', unidad: '€', ayuda: 'Lo que te prestan.' },
+    { id: 'tipoNominalAnual', etiqueta: 'Tipo de interés anual (TIN)', unidad: '%', ayuda: 'El que aparece como TIN. No es la TAE, que incluye además comisiones y gastos.' },
+    { ...PLAZO, ayuda: 'Un número entero, de 1 a 50.' },
+  ],
+  iniciales: { importe: '10000', tipoNominalAnual: '6', plazoAnios: '5' },
+  calcular: calcularC3,
+  contar(r, e) {
+    const [primera, ultima] = [r.tabla[0], r.tabla.at(-1)];
+    const filas = porAnios(r.tabla);
+    const otro = e.plazoAnios < 50 && calcularC3({ ...e, plazoAnios: e.plazoAnios + 1 });
+    return {
+      rotulo: 'Cuota de cada mes', total: r.cuota,
+      desglose: [['Dinero prestado', euros(e.importe)], ['Intereses', euros(r.interesesTotales)], [`Total que pagas en ${r.numeroCuotas} cuotas`, euros(r.totalPagado)]],
+      explicacion: e.tipoNominalAnual === 0 ? ['Con un tipo del 0 % devuelves justo lo que te prestaron, repartido en cuotas iguales. Un préstamo real puede tener comisiones aunque no cobre intereses.'] : [
+        `Por cada 100 € que te prestan, devuelves unos ${numero((100 * r.totalPagado) / e.importe)} € en total.`,
+        `La cuota es siempre la misma, pero cambia lo que lleva dentro. En la primera, ${euros(primera.intereses)} son intereses y ${euros(primera.capital)} reducen la deuda. En la última, ${euros(ultima.intereses)} y ${euros(ultima.capital)}. Al principio se debe más y por eso se pagan más intereses.`,
+        otro && `Con un año más de plazo, la cuota bajaría a ${euros(otro.cuota)}, pero pagarías ${euros(otro.interesesTotales - r.interesesTotales)} más de intereses.`,
+      ],
+      aviso: `Calculado: cuota de ${euros(r.cuota)} al mes y ${euros(r.interesesTotales)} de intereses en total.`,
+      grafico: {
+        series: [serie('Deuda pendiente', e.importe, filas, 'saldo')],
+        alternativaTexto: `Gráfico de la deuda pendiente al final de cada año. Empieza en ${euros(e.importe)} y termina en 0 € al cabo de ${anios(e.plazoAnios)}. La tabla año a año tiene las mismas cifras.`,
+      },
+      columnas: ['Año', 'Intereses (€)', 'Deuda devuelta (€)', 'Deuda pendiente (€)'], filas: filas.map((a) => [String(a.anio), a.intereses, a.capital, a.saldo]),
+    };
+  },
+};
+
+const comisiones = {
+  ruta: '#calculadora-comisiones', boton: 'Comisiones', titulo: 'Cuánto pesan las comisiones', prefijo: 'comisiones-',
+  intro: 'Compara el mismo ahorro con y sin una comisión anual. Un porcentaje pequeño se nota más cuanto más largo es el plazo.',
+  campos: [
+    { id: 'capitalInicial', etiqueta: 'Capital inicial', unidad: '€', ayuda: 'El dinero con el que empiezas. Puede ser 0.' },
+    { id: 'aportacionAnual', etiqueta: 'Aportación cada año', unidad: '€', ayuda: 'Al final de cada año. Puede ser 0.' },
+    { id: 'rentabilidadBruta', etiqueta: 'Rentabilidad anual supuesta, antes de comisiones', unidad: '%', ayuda: 'Una hipótesis tuya. En la realidad cambia cada año y puede ser negativa.' },
+    { id: 'comisionAnual', etiqueta: 'Comisión anual', unidad: '%', ayuda: 'Un porcentaje de todo el dinero acumulado, de 0 a 10.' },
+    PLAZO,
+  ],
+  iniciales: { capitalInicial: '1000', aportacionAnual: '500', rentabilidadBruta: '3', comisionAnual: '1', plazoAnios: '20' },
+  calcular: calcularC4,
+  contar(r, e) {
+    return {
+      rotulo: `Lo que tendrías de menos por la comisión al cabo de ${anios(e.plazoAnios)}`, total: r.diferencia,
+      desglose: [['Saldo sin comisión', euros(r.saldoSinComision)], ['Saldo con comisión', euros(r.saldoConComision)], ['Comisiones pagadas', euros(r.comisionesDirectas)]],
+      explicacion: e.comisionAnual === 0 ? ['Sin comisión, las dos cifras son iguales. Prueba con un porcentaje pequeño para ver la diferencia.'] : [
+        `La comisión reduce el resultado un ${pct(r.diferenciaRelativaPct)} respecto a no tenerla.`,
+        r.costeDeOportunidad >= 0.005 && `Pagas ${euros(r.comisionesDirectas)} en comisiones. Los otros ${euros(r.costeDeOportunidad)} son lo que ese dinero habría generado si hubiera seguido contigo.`,
+        `Con estos datos, la rentabilidad anual pasa del ${pct(e.rentabilidadBruta)} al ${pct(r.rentabilidadNetaEquivalentePct)}.`,
+        'La comisión se cobra sobre todo lo acumulado, también los años en que se pierde. Esta cuenta no dice si el servicio que pagas con ella te compensa.',
+      ],
+      aviso: `Calculado: ${euros(r.diferencia)} menos por la comisión.`,
+      grafico: r.saldoSinComision < 1e15 && {
+        series: [serie('Sin comisión', e.capitalInicial, r.tablaAnual, 'saldoSinComision'), serie('Con comisión', e.capitalInicial, r.tablaAnual, 'saldoConComision')],
+        alternativaTexto: `Gráfico con dos líneas que se separan con los años. Al final, ${euros(r.saldoSinComision)} sin comisión y ${euros(r.saldoConComision)} con ella. La tabla año a año tiene las mismas cifras.`,
+      },
+      columnas: ['Año', 'Sin comisión (€)', 'Con comisión (€)', 'Diferencia (€)'], filas: r.tablaAnual.map((a) => [String(a.anio), a.saldoSinComision, a.saldoConComision, a.diferencia]),
+    };
+  },
+};
+
+const CALCULADORAS = [interes, inflacion, prestamo, comisiones];
+
+return { porAnios, CALCULADORAS };
 })();
 modulos['app/js/config.js'] = (() => {
 // Lecciones que se ven en la app. Las que están en borrador se enseñan marcadas, para revisarlas en pantalla (DC46).
@@ -2231,6 +2674,7 @@ modulos['app/js/main.js'] = (() => {
 const { pantallaAhorrometro } = modulos['app/js/ahorrometro.js'];
 const { botonTermino, seccion } = modulos['app/js/bloques.js'];
 const { pantallaCalculadora } = modulos['app/js/calculadora.js'];
+const { CALCULADORAS } = modulos['app/js/calculadoras.js'];
 const { GRUPOS, LECCIONES, RESUMEN, UMBRAL } = modulos['app/js/config.js'];
 const { cargarDatos } = modulos['app/js/datos.js'];
 const { pantallaCopia } = modulos['app/js/copia.js'];
@@ -2305,7 +2749,7 @@ function aprender() {
   const borrado = h('div', null, h('button', {
     class: 'enlace', type: 'button',
     onclick: () => {
-      borrado.replaceChildren(h('p', null, '¿Borrar lo leído, las respuestas y los datos de la calculadora de este dispositivo? No se puede deshacer. Tu mes y el Ahorrómetro no se borran.'), h('div', { class: 'acciones' },
+      borrado.replaceChildren(h('p', null, '¿Borrar lo leído, las respuestas y los datos de las calculadoras de este dispositivo? No se puede deshacer. Tu mes y el Ahorrómetro no se borran.'), h('div', { class: 'acciones' },
         h('button', { class: 'boton', type: 'button', onclick: () => { progreso.borrar(); pintar(); } }, 'Borrar'),
         h('button', { class: 'boton segundo', type: 'button', onclick: () => pintar() }, 'Cancelar')));
       borrado.querySelector('.segundo').focus();
@@ -2393,18 +2837,20 @@ function final(l) {
   ]];
 }
 
-function calculadora() {
-  return ['Calculadora de interés compuesto', [
-    h('p', { class: 'ruta' }, 'Calcular. Simulación educativa'), titulo('Interés compuesto con aportaciones'),
-    h('p', { class: 'bloque' }, 'Cambia un dato cada vez y mira qué parte del saldo has puesto tú y qué parte son intereses. Es un cálculo con datos supuestos, no una previsión.'),
-    pantallaCalculadora(progreso),
+function calculadora(hash) {
+  const calc = CALCULADORAS.find((c) => c.ruta === hash) ?? CALCULADORAS[0];
+  return [calc.titulo, [
+    h('nav', { class: 'pestanas', 'aria-label': 'Calculadoras' }, CALCULADORAS.map((c) => h('a', { href: c.ruta, 'aria-current': c === calc ? 'page' : undefined }, c.boton))),
+    titulo(calc.titulo),
+    h('p', { class: 'bloque' }, `${calc.intro} Es una simulación educativa con datos supuestos, no una previsión.`),
+    pantallaCalculadora(calc, progreso),
     pasos(boton(anterior, anterior === '#inicio' ? 'Volver al inicio' : 'Volver a donde estabas', true)),
   ]];
 }
 
 function pantalla(hash) {
   if (hash === '#aprender') return aprender();
-  if (hash === '#calculadora') return calculadora();
+  if (hash.startsWith('#calculadora')) return calculadora(hash);
   if (hash === '#mes') return pantallaMes({ progreso, pintar });
   if (hash === '#copia') return pantallaCopia({ progreso, pintar });
   if (hash.startsWith('#ahorrometro') || hash.startsWith('#mes-')) return pantallaAhorrometro(hash, { progreso, datos, pintar });
@@ -2419,7 +2865,7 @@ function pantalla(hash) {
 
 /** Pinta la ruta actual y lleva el foco a donde debe seguir leyendo un lector de pantalla. */
 function pintar(foco) {
-  if (location.hash !== '#calculadora') anterior = location.hash || '#inicio';
+  if (!location.hash.startsWith('#calculadora')) anterior = location.hash || '#inicio';
   const [nombre, nodos] = pantalla(location.hash);
   document.title = `${nombre} · SUMAH`;
   principal.replaceChildren(...nodos.flat(Infinity).filter(Boolean));
