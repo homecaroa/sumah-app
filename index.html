@@ -106,8 +106,8 @@ input[type=text],input[type=date],textarea{font:inherit;color:inherit;background
 .error{margin:.35rem 0 0;font-size:1rem;font-weight:600}.error:empty{display:none}
 
 [role=status]{margin:.75rem 0 0}[role=status]:empty{display:none}
-.pestanas{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:1.5rem}.pestanas a{display:grid;place-items:center;min-height:2.75rem;padding:.35rem .75rem;border:1.5px solid var(--campo);border-radius:.7rem;color:inherit;font-weight:600;text-decoration:none}.pestanas [aria-current]{background:var(--acento);border-color:var(--acento);color:var(--sobre-acento)}
-@media(min-width:640px){.pestanas{grid-template-columns:repeat(4,1fr)}}
+.pestanas{display:grid;grid-template-columns:repeat(6,1fr);gap:.5rem;margin-bottom:1.5rem}.pestanas a{display:grid;place-items:center;min-height:2.75rem;padding:.35rem .75rem;border:1.5px solid var(--campo);border-radius:.7rem;color:inherit;font-weight:600;text-decoration:none}.pestanas a{grid-column:span 2}.pestanas a:nth-child(n+4){grid-column:span 3}.pestanas [aria-current]{background:var(--acento);border-color:var(--acento);color:var(--sobre-acento)}
+@media(max-width:639px){.pestanas a{padding:.35rem .25rem}}@media(min-width:640px){.pestanas{grid-template-columns:repeat(5,1fr)}.pestanas a:nth-child(n){grid-column:auto}}
 .datos{display:grid;gap:0 1.5rem}
 .total{font:600 clamp(2rem,1.3rem + 3.5vw,3rem)/1.1 var(--titulares);font-variant-numeric:tabular-nums;margin:.2rem 0 1rem;overflow-wrap:anywhere}
 .desglose{margin:0 0 1.5rem}.desglose div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1rem;padding:.5rem 0;border-bottom:1px solid var(--linea)}.desglose dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -1459,6 +1459,7 @@ return { abrirTermino, botonTermino, trocear, tabla, agrupar, seccion };
 modulos['app/js/calculadora.js'] = (() => {
 // Pantalla común de las calculadoras. Qué pide y qué cuenta cada una está en calculadoras.js.
 const { parseNumero } = modulos['src/lib/numero.js'];
+const { presupuestoValido } = modulos['src/presupuesto/presupuesto.js'];
 const { tabla } = modulos['app/js/bloques.js'];
 const { h } = modulos['app/js/dom.js'];
 const { euros } = modulos['app/js/formato.js'];
@@ -1478,13 +1479,14 @@ function calcular(calc, textos) {
   return { ...calc.calcular(entrada), entrada };
 }
 
-function resultado(calc, r) {
-  const c = calc.contar(r, r.entrada);
+function resultado(calc, r, presupuesto) {
+  const c = calc.contar(r, r.entrada, presupuesto);
   return [
     h('p', { class: 'nota', style: 'margin:0' }, c.rotulo),
     h('p', { class: 'total' }, euros(c.total)),
     h('dl', { class: 'desglose' }, c.desglose.map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, v)))),
-    h('section', { class: 'bloque' }, h('h2', null, 'Qué significa'), c.explicacion.filter(Boolean).map((x) => h('p', null, x))),
+    h('section', { class: 'bloque' }, h('h2', null, 'Qué significa'), c.explicacion.filter(Boolean).map((x) => h('p', null, x)),
+      c.fuente && h('p', { class: 'nota' }, 'Fuente de las referencias: ', h('a', { href: c.fuente[1], target: '_blank', rel: 'noopener' }, c.fuente[0]), '.')),
     // Por encima de lo que se puede rotular, el gráfico no enseña nada: queda la tabla.
     c.grafico && grafico(c.grafico),
     h('details', null, h('summary', null, 'Tabla año a año'), h('div', { class: 'desplaza' }, tabla(c.columnas, c.filas))),
@@ -1497,6 +1499,7 @@ function pantallaCalculadora(calc, progreso) {
   const guardado = progreso.calculadora ?? {};
   // Cada calculadora guarda sus datos con su prefijo, para no mezclarlos con los de las demás.
   const textos = Object.fromEntries(campos.map(({ id }) => [id, guardado[prefijo + id] ?? calc.iniciales[id]]));
+  const presupuesto = presupuestoValido(progreso.presupuesto) ? progreso.presupuesto : null;
   const salida = h('div');
   const aviso = h('p', { class: 'nota', role: 'status' });
   const general = h('p', { class: 'error', role: 'alert' });
@@ -1523,7 +1526,7 @@ function pantallaCalculadora(calc, progreso) {
       entradas[id].setAttribute('aria-invalid', mal ? 'true' : 'false');
     }
     if (r.ok || mostrarErrores) general.textContent = r.errores?.general ?? '';
-    if (r.ok) salida.replaceChildren(...resultado(calc, r).filter(Boolean));
+    if (r.ok) salida.replaceChildren(...resultado(calc, r, presupuesto).filter(Boolean));
     else salida.replaceChildren(h('p', { class: 'nota' }, 'El resultado aparecerá cuando todos los datos sean válidos.'));
     if (mostrarErrores) aviso.textContent = r.ok ? calc.contar(r, r.entrada).aviso : '';
     return r;
@@ -1988,12 +1991,51 @@ function calcularC4(e) {
 
 return { LIMITES, validarC4, HIPOTESIS_C4, saldoCerradoC4, calcularC4 };
 })();
+modulos['src/calculators/hipoteca.js'] = (() => {
+// Hipoteca de tipo fijo. Parte de la compra (precio, gastos y ahorros) y usa el préstamo de C3 para la cuota.
+const { calcularC3 } = modulos['src/calculators/c3.js'];
+const { IMPORTE_MAX, validarImporte } = modulos['src/calculators/comun.js'];
+
+/** Entradas: precio, gastos, ahorros (€), tipoNominalAnual (%) y plazoAnios (entero, de 1 a 50). */
+function calcularHipoteca(e) {
+  const errores = {};
+  const importes = { precio: ['Precio de la vivienda', true], gastos: ['Gastos de la compra', false], ahorros: ['Ahorros que pones', false] };
+  for (const [id, [etiqueta, mayorQueCero]] of Object.entries(importes)) {
+    const mal = validarImporte(e[id], etiqueta, { mayorQueCero });
+    if (mal) errores[id] = mal;
+  }
+  const importe = e.precio + e.gastos - e.ahorros;
+  if (!Object.keys(errores).length) {
+    if (importe <= 0) errores.ahorros = 'Con esos ahorros no haría falta una hipoteca. Escribe solo lo que pondrías en la compra.';
+    else if (importe > IMPORTE_MAX) errores.precio = 'Precio de la vivienda: el préstamo no puede pasar de 1.000.000.000.';
+  }
+  // Tipo y plazo se comprueban siempre, para enseñar todos los errores a la vez.
+  const p = calcularC3({ importe: importe > 0 && importe <= IMPORTE_MAX ? importe : 1, tipoNominalAnual: e.tipoNominalAnual, plazoAnios: e.plazoAnios });
+  if (!p.ok) Object.assign(errores, p.errores);
+  if (Object.keys(errores).length) return { ok: false, errores };
+  return {
+    ...p, importe,
+    financiadoPct: (100 * importe) / e.precio,
+    costeTotal: e.ahorros + p.totalPagado,
+    hipotesis: [
+      'El tipo es fijo durante todo el plazo. En una hipoteca variable o mixta, la cuota cambia cuando se revisa el tipo.',
+      'Las cuotas son iguales, mensuales y vencidas. La fórmula usa el tipo nominal (TIN) dividido entre doce.',
+      'Los gastos de la compra son los que escribes tú: cambian según la vivienda y la comunidad autónoma, y aquí no se calculan.',
+      'No se incluyen comisiones, seguros, productos vinculados, mantenimiento, IBI ni amortizaciones anticipadas. La TAE de una oferta real sí recoge comisiones y otros gastos del préstamo.',
+      'Cálculo ilustrativo: no es una oferta, no dice si un banco te la concedería y no se adapta a tu situación personal.',
+    ],
+  };
+}
+
+return { calcularHipoteca };
+})();
 modulos['app/js/calculadoras.js'] = (() => {
-// Las cuatro calculadoras: qué pide cada una y cómo se cuenta su resultado. Los cálculos están en src/calculators/.
+// Las calculadoras: qué pide cada una y cómo se cuenta su resultado. Los cálculos están en src/calculators/.
 const { calcularC1 } = modulos['src/calculators/c1.js'];
 const { calcularC2 } = modulos['src/calculators/c2.js'];
 const { calcularC3 } = modulos['src/calculators/c3.js'];
 const { calcularC4 } = modulos['src/calculators/c4.js'];
+const { calcularHipoteca } = modulos['src/calculators/hipoteca.js'];
 const { euros, numero } = modulos['app/js/formato.js'];
 
 const pct = (n) => `${numero(n)}\u00a0%`;
@@ -2148,7 +2190,46 @@ const comisiones = {
   },
 };
 
-const CALCULADORAS = [interes, inflacion, prestamo, comisiones];
+const hipoteca = {
+  ruta: '#calculadora-hipoteca', boton: 'Hipoteca', titulo: 'Cuánto cuesta una hipoteca', prefijo: 'hipoteca-',
+  intro: 'Calcula la cuota de una hipoteca de tipo fijo a partir del precio de la vivienda y de lo que pones tú.',
+  campos: [
+    { id: 'precio', etiqueta: 'Precio de la vivienda', unidad: '€', ayuda: 'Lo que cuesta, sin impuestos ni otros gastos.' },
+    { id: 'gastos', etiqueta: 'Gastos e impuestos de la compra', unidad: '€', ayuda: 'Cambian según la vivienda y la comunidad autónoma. Si no los sabes, pon 0 y tenlos en cuenta aparte.' },
+    { id: 'ahorros', etiqueta: 'Ahorros que pones', unidad: '€', ayuda: 'Para la entrada y los gastos. Lo que falte es la hipoteca.' },
+    { id: 'tipoNominalAnual', etiqueta: 'Tipo de interés anual (TIN)', unidad: '%', ayuda: 'El que aparece como TIN. No es la TAE, que incluye además comisiones y gastos.' },
+    { ...PLAZO, ayuda: 'Un número entero, de 1 a 50.' },
+  ],
+  iniciales: { precio: '200000', gastos: '20000', ahorros: '60000', tipoNominalAnual: '3', plazoAnios: '25' },
+  calcular: calcularHipoteca,
+  contar(r, e, presupuesto) {
+    const filas = porAnios(r.tabla);
+    const otro = (cambio) => calcularC3({ importe: r.importe, tipoNominalAnual: e.tipoNominalAnual, plazoAnios: e.plazoAnios, ...cambio });
+    const menos = e.plazoAnios > 5 && otro({ plazoAnios: e.plazoAnios - 5 });
+    const sube = e.tipoNominalAnual <= 99 && otro({ tipoNominalAnual: e.tipoNominalAnual + 1 });
+    const ingresos = presupuesto?.ingresosCent / 100;
+    return {
+      rotulo: 'Cuota de cada mes', total: r.cuota,
+      desglose: [['Hipoteca que pides', euros(r.importe)], ['Intereses', euros(r.interesesTotales)], [`Total que devuelves en ${r.numeroCuotas} cuotas`, euros(r.totalPagado)], ['Coste total, con tus ahorros', euros(r.costeTotal)]],
+      explicacion: [
+        `Pides ${euros(r.importe)}, el ${pct(r.financiadoPct)} del precio. Como referencia, Finanzas para Todos indica que los bancos no suelen prestar más del 80 % del valor de tasación, que puede no coincidir con el precio.`,
+        r.interesesTotales > 0.005 && `En la primera cuota, ${euros(r.tabla[0].intereses)} son intereses y ${euros(r.tabla[0].capital)} reducen la deuda. Al principio se debe más y por eso pesan más los intereses.`,
+        menos && r.interesesTotales > 0.005 && `Con cinco años menos de plazo, la cuota subiría a ${euros(menos.cuota)} y pagarías ${euros(r.interesesTotales - menos.interesesTotales)} menos de intereses.`,
+        sube && `Con un punto más de interés desde el principio, la cuota sería de ${euros(sube.cuota)}. Ayuda a ver cuánto puede pesar el tipo, sobre todo si comparas con una hipoteca variable.`,
+        ingresos > 0 && `Según los ingresos que tienes en «Mi mes», la cuota sería el ${pct((100 * r.cuota) / ingresos)} de lo que ingresas. Como orientación general, Finanzas para Todos sitúa el límite para el conjunto de las deudas entre el 30 % y el 35 %.`,
+      ],
+      aviso: `Calculado: cuota de ${euros(r.cuota)} al mes y ${euros(r.interesesTotales)} de intereses en total.`,
+      grafico: {
+        series: [serie('Deuda pendiente', r.importe, filas, 'saldo')],
+        alternativaTexto: `Gráfico de la deuda pendiente al final de cada año. Empieza en ${euros(r.importe)} y termina en 0 € al cabo de ${anios(e.plazoAnios)}. La tabla año a año tiene las mismas cifras.`,
+      },
+      columnas: ['Año', 'Intereses (€)', 'Deuda devuelta (€)', 'Deuda pendiente (€)'], filas: filas.map((a) => [String(a.anio), a.intereses, a.capital, a.saldo]),
+      fuente: ['Finanzas para Todos: ¿Necesitas una hipoteca?', 'https://www.finanzasparatodos.es/necesitas-una-hipoteca-esto-tienes-que-tener-en-cuenta'],
+    };
+  },
+};
+
+const CALCULADORAS = [interes, inflacion, prestamo, hipoteca, comisiones];
 
 return { porAnios, CALCULADORAS };
 })();
