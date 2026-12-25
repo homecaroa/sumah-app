@@ -43,9 +43,9 @@ h1:focus,h2:focus{outline:0}
 .principal svg{width:1.4rem;height:1.4rem;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .principal a:hover{filter:brightness(1.08)}
 .principal [aria-current]{color:var(--oscuro);background:var(--tostado) linear-gradient(135deg,var(--tostado),var(--amarillo-suave)) border-box}
-@media(max-width:760px){html{scroll-padding-top:5.5rem}
-.cabecera{position:sticky;top:-2.5rem;z-index:3;flex-wrap:wrap;gap:0 1rem;padding:0 1rem .6rem}
-.principal{order:1;flex:1 0 100%;margin:0}.principal a{flex:1 1 0;flex-direction:column;gap:.1rem;min-height:3.6rem;padding:.3rem 0;font-size:.9rem;line-height:1.2}}
+@media(max-width:880px){html{scroll-padding-top:5.5rem}
+.cabecera{position:sticky;top:-2.5rem;z-index:3;flex-wrap:wrap;gap:0 1rem;padding:0 .75rem .6rem}
+.principal{order:1;flex:1 0 100%;margin:0;gap:.35rem}.principal a{flex:1 1 0;flex-direction:column;gap:.1rem;min-height:3.6rem;padding:.3rem 0;font-size:clamp(.74rem,3.6vw,.95rem);line-height:1.2}}
 .recorrido{position:relative;margin:1.25rem 0 0;padding-left:1.6rem}.recorrido li{padding:.35rem 0 .35rem .3rem}.recorrido li::marker{font-weight:700;color:var(--acento)}
 .recorrido a{display:inline-block;padding:.45rem 0}.recorrido span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.recorrido .hecho::marker{content:"✓  ";color:var(--bien)}
 .lecciones{list-style:none;margin:0;padding:0}
@@ -136,6 +136,12 @@ dialog{border:0;border-radius:.75rem .75rem 0 0;padding:1.5rem 1.25rem;margin:au
 @keyframes bota{0%{transform:none}25%{transform:scale(1.07,.92)}55%{transform:scale(.97,1.04)}100%{transform:none}}
 @keyframes chispa{0%{opacity:0}15%{opacity:1}70%{opacity:1}100%{opacity:0}}
 @keyframes sale{from{stroke-dashoffset:18}to{stroke-dashoffset:-22}}}
+.gastos{list-style:none;margin:1.25rem 0!important;padding:0!important}.gastos li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem 1rem;padding:.5rem 0}.gastos b{font-variant-numeric:tabular-nums}
+.gastos i{grid-column:1/-1;height:.55rem;border-radius:0 4px 4px 0;background:var(--neutro);min-width:3px}.gastos .queda i{background:var(--tostado);box-shadow:inset 0 0 0 1px var(--campo)}
+.ritmos{display:grid;gap:.75rem;list-style:none;margin:.75rem 0 1.25rem!important;padding:0!important}.ritmos li{margin:0!important}.gastos li{margin:0!important}.ritmos li{padding:1rem 1.25rem;background:var(--superficie);border:1px solid var(--linea);border-radius:.9rem}.ritmos .elegido{border:2px solid var(--acento)}
+.ritmos b{display:block;font:700 1.3rem/1.3 var(--titulares);font-variant-numeric:tabular-nums}.ritmos small{display:block;font-size:.95rem;color:var(--suave)}
+@media(min-width:640px){.ritmos{grid-template-columns:repeat(3,minmax(0,1fr))}}
+input[type=file]{font:inherit;font-size:1rem;max-width:100%;margin-top:.35rem;min-height:3rem}input[type=file]::file-selector-button{font:inherit;font-weight:600;min-height:2.75rem;padding:.4rem 1rem;margin-right:.75rem;border-radius:.7rem;border:1.5px solid var(--acento);background:transparent;color:var(--acento)}
 </style>
 </head>
 <body>
@@ -145,6 +151,7 @@ dialog{border:0;border-radius:.75rem .75rem 0 0;padding:1.5rem 1.25rem;margin:au
   <nav class="principal" aria-label="Principal">
     <a href="#inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Inicio</a>
     <a href="#aprender"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.5V18c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5zM12 6.5V20"/></svg>Aprender</a>
+    <a href="#mes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16V20H4zM4 10h16M8 3v4M16 3v4M8 15h8"/></svg>Mi mes</a>
     <a href="#ahorrometro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v3c0 2 3 2.5 3 5.5V18a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-6.5C5 8.5 8 8 8 6zM9 16h.01M12 16h.01M15 16h.01M12 12h.01"/></svg>Ahorrar</a>
     <a href="#calculadora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/></svg>Calcular</a>
   </nav>
@@ -788,6 +795,63 @@ const cambiarMini = (estado, hoy) => anotarMini(estado, hoy, (n) => (n.hecho || 
 
 return { DIAS_RETO, retoEnCurso, semanaDe, miniDelDia, alternarMini, cambiarMini };
 })();
+modulos['app/js/dom.js'] = (() => {
+// Creación de nodos. Los textos entran siempre como texto, nunca como HTML.
+const NS = { svg: 'http://www.w3.org/2000/svg', math: 'http://www.w3.org/1998/Math/MathML' };
+
+// «150 €» y «5 %» no deben partirse entre dos líneas.
+const sinCorte = (x) => (typeof x === 'string' ? x.replace(/(\d) (?=[€%])/g, '$1\u00a0') : x);
+
+function crear(ns, etiqueta, props, hijos) {
+  const el = ns ? document.createElementNS(NS[ns], etiqueta) : document.createElement(etiqueta);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value' || k === 'checked' || k === 'disabled') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...hijos.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false).map(sinCorte));
+  return el;
+}
+
+const h = (etiqueta, props, ...hijos) => crear(null, etiqueta, props, hijos);
+const svg = (etiqueta, props, ...hijos) => crear('svg', etiqueta, props, hijos);
+const mat = (etiqueta, props, ...hijos) => crear('math', etiqueta, props, hijos);
+
+return { h, svg, mat };
+})();
+modulos['app/js/hucha.js'] = (() => {
+// Hucha de cristal: una moneda por cada reto conseguido. Al completar uno, la última cae dentro.
+const { svg } = modulos['app/js/dom.js'];
+
+const CAPACIDAD = 16;
+const COLUMNAS = [66, 91, 41, 116]; // Del centro a los lados.
+
+/** Cuántas monedas se dibujan. Al llenarse, se empieza otra hucha. */
+const monedasVisibles = (retos) => (retos === 0 ? 0 : ((retos - 1) % CAPACIDAD) + 1);
+
+function hucha(retos, { cae = false } = {}) {
+  const n = monedasVisibles(retos);
+  const monedas = Array.from({ length: n }, (_, i) => {
+    const fila = Math.floor(i / COLUMNAS.length);
+    const x = COLUMNAS[i % COLUMNAS.length] + (fila % 2 ? 3 : 0);
+    const y = 158 - fila * 25;
+    return svg('g', { class: `moneda${cae && i === n - 1 ? ' cae' : ''}`, style: `--dx:${80 - x}px` }, svg('circle', { cx: x, cy: y, r: 12 }), svg('path', { d: `M${x + 4} ${y - 5}a6 6 0 1 0 0 10M${x - 7} ${y - 1.5}h8M${x - 7} ${y + 2}h7` }));
+  });
+  const rayos = Array.from({ length: 9 }, (_, i) => {
+    const a = Math.PI * (1.08 + (i * 0.84) / 8);
+    const punto = (r) => [80 + r * Math.cos(a), 60 + r * Math.sin(a)];
+    const [[x1, y1], [x2, y2]] = [punto(62), punto(98)];
+    return svg('line', { x1, y1, x2, y2 });
+  });
+  return svg('svg', { class: 'hucha', viewBox: '0 0 160 184', 'aria-hidden': 'true' },
+    svg('g', { class: 'chispas' }, rayos),
+    svg('g', { class: 'cuerpo' }, svg('path', { class: 'vidrio', d: 'M42 24h76v12c0 8 24 12 24 34v82c0 14-9 22-22 22H40c-13 0-22-8-22-22V70c0-22 24-26 24-34z' })),
+    monedas);
+}
+
+return { CAPACIDAD, monedasVisibles, hucha };
+})();
 modulos['src/lib/numero.js'] = (() => {
 // Lectura de números escritos por el usuario (coma o punto decimal).
 // Rechaza lo ambiguo en vez de adivinar: un importe mal leído sería un error silencioso.
@@ -841,31 +905,6 @@ function parseNumero(texto) {
 
 return { parseNumero };
 })();
-modulos['app/js/dom.js'] = (() => {
-// Creación de nodos. Los textos entran siempre como texto, nunca como HTML.
-const NS = { svg: 'http://www.w3.org/2000/svg', math: 'http://www.w3.org/1998/Math/MathML' };
-
-// «150 €» y «5 %» no deben partirse entre dos líneas.
-const sinCorte = (x) => (typeof x === 'string' ? x.replace(/(\d) (?=[€%])/g, '$1\u00a0') : x);
-
-function crear(ns, etiqueta, props, hijos) {
-  const el = ns ? document.createElementNS(NS[ns], etiqueta) : document.createElement(etiqueta);
-  for (const [k, v] of Object.entries(props ?? {})) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'value' || k === 'checked' || k === 'disabled') el[k] = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  el.append(...hijos.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false).map(sinCorte));
-  return el;
-}
-
-const h = (etiqueta, props, ...hijos) => crear(null, etiqueta, props, hijos);
-const svg = (etiqueta, props, ...hijos) => crear('svg', etiqueta, props, hijos);
-const mat = (etiqueta, props, ...hijos) => crear('math', etiqueta, props, hijos);
-
-return { h, svg, mat };
-})();
 modulos['app/js/formato.js'] = (() => {
 // Presentación de números en español.
 const opciones = (dec) => ({ minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: 'always' });
@@ -879,58 +918,12 @@ function euros(n) {
 
 return { numero, euros };
 })();
-modulos['app/js/hucha.js'] = (() => {
-// Hucha de cristal: una moneda por cada reto conseguido. Al completar uno, la última cae dentro.
-const { svg } = modulos['app/js/dom.js'];
-
-const CAPACIDAD = 16;
-const COLUMNAS = [66, 91, 41, 116]; // Del centro a los lados.
-
-/** Cuántas monedas se dibujan. Al llenarse, se empieza otra hucha. */
-const monedasVisibles = (retos) => (retos === 0 ? 0 : ((retos - 1) % CAPACIDAD) + 1);
-
-function hucha(retos, { cae = false } = {}) {
-  const n = monedasVisibles(retos);
-  const monedas = Array.from({ length: n }, (_, i) => {
-    const fila = Math.floor(i / COLUMNAS.length);
-    const x = COLUMNAS[i % COLUMNAS.length] + (fila % 2 ? 3 : 0);
-    const y = 158 - fila * 25;
-    return svg('g', { class: `moneda${cae && i === n - 1 ? ' cae' : ''}`, style: `--dx:${80 - x}px` }, svg('circle', { cx: x, cy: y, r: 12 }), svg('path', { d: `M${x + 4} ${y - 5}a6 6 0 1 0 0 10M${x - 7} ${y - 1.5}h8M${x - 7} ${y + 2}h7` }));
-  });
-  const rayos = Array.from({ length: 9 }, (_, i) => {
-    const a = Math.PI * (1.08 + (i * 0.84) / 8);
-    const punto = (r) => [80 + r * Math.cos(a), 60 + r * Math.sin(a)];
-    const [[x1, y1], [x2, y2]] = [punto(62), punto(98)];
-    return svg('line', { x1, y1, x2, y2 });
-  });
-  return svg('svg', { class: 'hucha', viewBox: '0 0 160 184', 'aria-hidden': 'true' },
-    svg('g', { class: 'chispas' }, rayos),
-    svg('g', { class: 'cuerpo' }, svg('path', { class: 'vidrio', d: 'M42 24h76v12c0 8 24 12 24 34v82c0 14-9 22-22 22H40c-13 0-22-8-22-22V70c0-22 24-26 24-34z' })),
-    monedas);
-}
-
-return { CAPACIDAD, monedasVisibles, hucha };
-})();
-modulos['app/js/ahorrometro.js'] = (() => {
-// Pantallas del Ahorrómetro. Las reglas y las cuentas están en src/ahorrometro/.
-// Todo pasa en una pantalla: se elige un reto, se consigue y se anota lo apartado. Lo demás es opcional y va plegado.
-const { confirmadoDe, progresoObjetivo, totalesGlobales } = modulos['src/ahorrometro/ahorro.js'];
-const { IDS_AREA, VERSION_ESTADO } = modulos['src/ahorrometro/constantes.js'];
+modulos['app/js/piezas.js'] = (() => {
+// Piezas de formulario y formatos que comparten las pantallas de ahorro.
 const { eurosACentimos } = modulos['src/ahorrometro/dinero.js'];
-const { ErrorAhorrometro, aceptarReto, apartarDeReto, aportarAObjetivo, asignarConfirmadoAObjetivo, completarReto, configurarPerfil, crearEstadoInicial, crearObjetivo, editarObjetivo, quitarApartadoDeReto, quitarUltimaAportacion, reabrirReto, rechazarReto, soltarReto } = modulos['src/ahorrometro/estado.js'];
-const { proponerRetos } = modulos['src/ahorrometro/motor.js'];
-const { alternarMini, cambiarMini, miniDelDia, retoEnCurso, semanaDe } = modulos['src/ahorrometro/semana.js'];
 const { parseNumero } = modulos['src/lib/numero.js'];
-const { h, svg } = modulos['app/js/dom.js'];
+const { h } = modulos['app/js/dom.js'];
 const { euros } = modulos['app/js/formato.js'];
-const { hucha } = modulos['app/js/hucha.js'];
-
-const PANEL = '#ahorrometro';
-const AREAS = [['alimentacion', 'Comida'], ['compras', 'Compras'], ['transporte', 'Transporte'], ['hogar', 'Casa y facturas'], ['suscripciones', 'Suscripciones'], ['ocio', 'Ocio'], ['otros', 'Orden y ahorro directo']];
-const NIVELES = [['facil', 'Fáciles'], ['intermedia', 'Fáciles al principio, luego intermedios'], ['exigente', 'Que vayan subiendo hasta los exigentes']];
-const TIEMPOS = [['menos_2_min', 'Menos de 2 minutos al día'], ['entre_2_y_5_min', 'Hasta 5 minutos al día'], ['solo_semanal', 'Solo un rato a la semana, sin mini retos']];
-/** Sin cuestionario previo: se empieza con retos fáciles de todas las áreas y se ajusta después, si se quiere. */
-const PERFIL_INICIAL = { objetivoPrincipal: 'sin_objetivo', objetivoMensualCent: 0, areas: [...IDS_AREA], dificultad: 'facil', tiempo: 'menos_2_min' };
 
 const dinero = (cent) => euros(cent / 100);
 const dosCifras = (n) => String(n).padStart(2, '0');
@@ -940,19 +933,13 @@ const fechaLocal = (d = new Date()) => `${d.getFullYear()}-${dosCifras(d.getMont
 /** Lee un importe escrito por el usuario. Vacío cuenta como 0. */
 function leerImporte(texto) {
   if (!texto.trim()) return { ok: true, cent: 0 };
-  const n = parseNumero(texto);
+  // En euros, «1.500» solo puede ser mil quinientos: no existen las milésimas. En las calculadoras sí es ambiguo (un 1.500 %).
+  const t = texto.trim();
+  const n = parseNumero(/^[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? t.replaceAll('.', '') : t);
   if (!n.ok) return n;
   try { return { ok: true, cent: eurosACentimos(n.valor) }; } catch (e) { return { ok: false, error: e.message }; }
 }
 
-function leerEstado(guardado, hoy) {
-  const valido = guardado?.version === VERSION_ESTADO && [guardado.objetivos, guardado.registros].every(Array.isArray);
-  if (guardado && !valido) return null;
-  const estado = guardado ?? crearEstadoInicial();
-  return estado.perfil ? estado : configurarPerfil(estado, PERFIL_INICIAL, hoy).estado;
-}
-
-// ---------------------------------------------------------------- Piezas
 function campo({ id, etiqueta, ayuda, unidad, inicial = '' }) {
   const error = h('p', { class: 'error', id: `error-${id}`, role: 'alert' });
   const entrada = h('input', { id, type: 'text', inputmode: unidad ? 'decimal' : undefined, autocomplete: 'off', value: inicial, 'aria-describedby': `error-${id}` });
@@ -983,8 +970,38 @@ function grupo({ nombre, leyenda, opciones, elegido, varias = false }) {
 const enlace = (href, texto) => h('a', { class: 'boton segundo', href }, texto);
 const accion = (texto, alPulsar, clase = 'boton') => h('button', { type: 'button', class: clase, onclick: alPulsar }, texto);
 const formulario = (alEnviar, ...hijos) => h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); alEnviar(); } }, hijos);
-const volver = () => h('nav', { class: 'pasos', 'aria-label': 'Volver' }, enlace(PANEL, 'Volver'));
+const volverA = (href) => h('nav', { class: 'pasos', 'aria-label': 'Volver' }, enlace(href, 'Volver'));
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+/** Céntimos tal como se escriben en un campo: 1000 o 20,5. */
+const enTexto = (cent) => String(cent / 100).replace('.', ',');
+
+return { dinero, fechaLocal, leerImporte, campo, grupo, enlace, accion, formulario, volverA, plural, enTexto };
+})();
+modulos['app/js/ahorrometro.js'] = (() => {
+// Pantallas del Ahorrómetro. Las reglas y las cuentas están en src/ahorrometro/.
+// Todo pasa en una pantalla: se elige un reto, se consigue y se anota lo apartado. Lo demás es opcional y va plegado.
+const { confirmadoDe, progresoObjetivo, totalesGlobales } = modulos['src/ahorrometro/ahorro.js'];
+const { IDS_AREA, VERSION_ESTADO } = modulos['src/ahorrometro/constantes.js'];
+const { ErrorAhorrometro, aceptarReto, apartarDeReto, aportarAObjetivo, asignarConfirmadoAObjetivo, completarReto, configurarPerfil, crearEstadoInicial, crearObjetivo, editarObjetivo, quitarApartadoDeReto, quitarUltimaAportacion, reabrirReto, rechazarReto, soltarReto } = modulos['src/ahorrometro/estado.js'];
+const { proponerRetos } = modulos['src/ahorrometro/motor.js'];
+const { alternarMini, cambiarMini, miniDelDia, retoEnCurso, semanaDe } = modulos['src/ahorrometro/semana.js'];
+const { h, svg } = modulos['app/js/dom.js'];
+const { hucha } = modulos['app/js/hucha.js'];
+const { accion, campo, dinero, enTexto, enlace, fechaLocal, formulario, grupo, plural, volverA } = modulos['app/js/piezas.js'];
+
+const PANEL = '#ahorrometro';
+const AREAS = [['alimentacion', 'Comida'], ['compras', 'Compras'], ['transporte', 'Transporte'], ['hogar', 'Casa y facturas'], ['suscripciones', 'Suscripciones'], ['ocio', 'Ocio'], ['otros', 'Orden y ahorro directo']];
+const NIVELES = [['facil', 'Fáciles'], ['intermedia', 'Fáciles al principio, luego intermedios'], ['exigente', 'Que vayan subiendo hasta los exigentes']];
+const TIEMPOS = [['menos_2_min', 'Menos de 2 minutos al día'], ['entre_2_y_5_min', 'Hasta 5 minutos al día'], ['solo_semanal', 'Solo un rato a la semana, sin mini retos']];
+/** Sin cuestionario previo: se empieza con retos fáciles de todas las áreas y se ajusta después, si se quiere. */
+const PERFIL_INICIAL = { objetivoPrincipal: 'sin_objetivo', objetivoMensualCent: 0, areas: [...IDS_AREA], dificultad: 'facil', tiempo: 'menos_2_min' };
+
+function leerEstado(guardado, hoy) {
+  const valido = guardado?.version === VERSION_ESTADO && [guardado.objetivos, guardado.registros].every(Array.isArray);
+  if (guardado && !valido) return null;
+  const estado = guardado ?? crearEstadoInicial();
+  return estado.perfil ? estado : configurarPerfil(estado, PERFIL_INICIAL, hoy).estado;
+}
 
 // Solo se anima al pulsar «Lo he conseguido», no cada vez que se vuelve a abrir la pantalla.
 let recienConseguido = null;
@@ -992,6 +1009,9 @@ let recienConseguido = null;
 /** ctx: { progreso, datos, pintar(idFoco?) } */
 function pantallaAhorrometro(ruta, ctx) {
   const hoy = fechaLocal();
+  // El objetivo es uno solo y se gestiona igual desde «Mi mes»: al terminar se vuelve a la pantalla de la que se vino.
+  const origen = ruta.startsWith('#mes') ? '#mes' : PANEL;
+  const volver = () => volverA(origen);
   const estado = leerEstado(ctx.progreso.ahorrometro, hoy);
   if (!estado) {
     return ['Ahorrómetro', [h('h1', { tabindex: -1 }, 'No se pueden leer tus datos'), h('p', { class: 'bloque' }, 'Se guardaron con otra versión de la aplicación. Puedes dejarlos como están o empezar de nuevo.'),
@@ -1018,9 +1038,9 @@ function pantallaAhorrometro(ruta, ctx) {
   const nombreReto = (r) => ctx.datos.retos.find((x) => x.id === r.retoId)?.nombre ?? 'Reto retirado';
 
   if (ruta === `${PANEL}-ajustes`) return ajustes();
-  if (ruta === `${PANEL}-objetivo` && (!objetivo || alcanzado)) return formularioObjetivo();
-  if (ruta === `${PANEL}-cambiar` && objetivo) return formularioObjetivo(objetivo);
-  if (ruta === `${PANEL}-aportar` && objetivo) return aportar();
+  if (ruta === `${origen}-objetivo` && (!objetivo || alcanzado)) return formularioObjetivo();
+  if (ruta === `${origen}-cambiar` && objetivo) return formularioObjetivo(objetivo);
+  if (ruta === `${origen}-aportar` && objetivo) return aportar();
   const logro = conseguidos.find((r) => ruta === `${PANEL}-conseguido-${r.id}`);
   if (logro) return conseguido(logro);
   return panel();
@@ -1079,7 +1099,7 @@ function pantallaAhorrometro(ruta, ctx) {
       borrado.querySelector('.segundo').focus();
     }, 'enlace'));
     return h('details', null, h('summary', null, 'Más opciones'),
-      h('div', { class: 'acciones', style: 'margin-top:0' }, enlace(`${PANEL}-ajustes`, 'Ajustar mis retos')),
+      h('div', { class: 'acciones', style: 'margin-top:0' }, enlace(`${PANEL}-ajustes`, 'Ajustar mis retos'), enlace('#copia', 'Copia de mis datos')),
       conseguidos.length > 0 && h('section', { class: 'bloque' }, h('h2', null, 'Retos conseguidos'), h('ul', { class: 'objetivos', style: 'margin:0;padding:0' }, [...conseguidos].reverse().map((r) => h('li', null, h('a', { href: `${PANEL}-conseguido-${r.id}` }, nombreReto(r)), h('b', null, confirmadoDe(r) > 0 ? dinero(confirmadoDe(r)) : 'Sin cantidad'))))),
       h('p', { class: 'nota', style: 'margin:1rem 0 0' }, 'Las cantidades son las que escribes tú. No se conecta a tu banco y nada sale de este dispositivo.'), borrado);
   }
@@ -1102,7 +1122,7 @@ function pantallaAhorrometro(ruta, ctx) {
   /** Sin argumento, crea uno; con un objetivo, lo corrige. */
   function formularioObjetivo(actual = null) {
     const nombre = campo({ id: 'nombre', etiqueta: '¿Para qué ahorras?', ayuda: 'Por ejemplo, «Vacaciones».', inicial: actual?.nombre });
-    const importe = campo({ id: 'importe', etiqueta: '¿Cuánto necesitas?', unidad: '€', inicial: actual ? String(actual.importeCent / 100).replace('.', ',') : '' });
+    const importe = campo({ id: 'importe', etiqueta: '¿Cuánto necesitas?', unidad: '€', inicial: actual ? enTexto(actual.importeCent) : '' });
     return ['Tu objetivo', [h('h1', { tabindex: -1 }, 'Tu objetivo'), formulario(() => {
       nombre.error(nombre.valor.trim() ? '' : 'Ponle un nombre.');
       if (!nombre.valor.trim()) return;
@@ -1112,7 +1132,7 @@ function pantallaAhorrometro(ruta, ctx) {
         if (actual) return editarObjetivo(estado, actual.id, { nombre: nombre.valor, importeCent });
         const nuevo = crearObjetivo(estado, { nombre: nombre.valor, importeCent }, hoy);
         return conseguidos.filter((r) => r.confirmaciones.some((c) => !c.objetivoId)).reduce((x, r) => asignarConfirmadoAObjetivo(x.estado, r.id, nuevo.id), nuevo);
-      }, PANEL);
+      }, origen);
     }, h('div', { class: 'bloque' }, nombre.nodo, importe.nodo), general, h('button', { class: 'boton' }, 'Guardar')), volver()]];
   }
 
@@ -1121,9 +1141,9 @@ function pantallaAhorrometro(ruta, ctx) {
     const importe = campo({ id: 'importe', etiqueta: '¿Cuánto has apartado?', ayuda: 'Solo dinero que no hayas anotado ya en un reto.', unidad: '€' });
     return ['Añadir dinero', [h('p', { class: 'ruta' }, objetivo.nombre), h('h1', { tabindex: -1 }, 'Añadir dinero'), formulario(() => {
       const cent = importe.importe();
-      if (cent) aplicar(() => aportarAObjetivo(estado, objetivo.id, { cent, fecha: hoy }), PANEL);
+      if (cent) aplicar(() => aportarAObjetivo(estado, objetivo.id, { cent, fecha: hoy }), origen);
     }, h('div', { class: 'bloque' }, importe.nodo), general, h('button', { class: 'boton' }, 'Añadir')),
-    ultima && h('p', { class: 'bloque' }, `Lo último que añadiste a mano fueron ${dinero(ultima.cent)}. `, accion('Quitar esa cantidad', () => aplicar(() => quitarUltimaAportacion(estado, objetivo.id), PANEL), 'enlace')), volver()]];
+    ultima && h('p', { class: 'bloque' }, `Lo último que añadiste a mano fueron ${dinero(ultima.cent)}. `, accion('Quitar esa cantidad', () => aplicar(() => quitarUltimaAportacion(estado, objetivo.id), origen), 'enlace')), volver()]];
   }
 
   function ajustes() {
@@ -1138,7 +1158,7 @@ function pantallaAhorrometro(ruta, ctx) {
   }
 }
 
-return { fechaLocal, leerImporte, leerEstado, pantallaAhorrometro };
+return { leerEstado, pantallaAhorrometro };
 })();
 modulos['app/js/formula.js'] = (() => {
 // Convierte a un árbol MathML el subconjunto de LaTeX que usan las lecciones.
@@ -1642,6 +1662,270 @@ function indexar({ lecciones, preguntas, glosario, fuentes, retos, minis }) {
 
 return { cargarDatos, indexar };
 })();
+modulos['app/js/copia.js'] = (() => {
+// Guardar y recuperar una copia de todos los datos. Sin servidor: la guarda la persona donde quiera.
+const { h } = modulos['app/js/dom.js'];
+const { accion, fechaLocal, formulario, volverA } = modulos['app/js/piezas.js'];
+
+/** Dentro de un marco de otra página el navegador bloquea las descargas: allí solo se ofrece copiar el texto. */
+const puedeDescargar = () => window.self === window.top;
+
+function pantallaCopia({ progreso, pintar }) {
+  const hoy = fechaLocal();
+  const aviso = h('p', { role: 'status' });
+  const error = h('p', { class: 'error', role: 'alert', id: 'error-copia' });
+  const texto = h('textarea', { id: 'texto-copia', rows: 4, autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'error-copia' });
+  const copiaVisible = h('div');
+
+  const descargar = () => {
+    const url = URL.createObjectURL(new Blob([progreso.copia(hoy)], { type: 'application/json' }));
+    h('a', { href: url, download: `sumah-copia-${hoy}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    aviso.textContent = 'Copia descargada. Búscala en tus descargas.';
+  };
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(progreso.copia(hoy));
+      aviso.textContent = 'Copiado. Pégalo en un lugar seguro, por ejemplo una nota tuya.';
+    } catch {
+      const campo = h('textarea', { rows: 4, readonly: true, 'aria-label': 'Tu copia', value: progreso.copia(hoy) });
+      copiaVisible.replaceChildren(campo);
+      campo.select();
+      aviso.textContent = 'Tu navegador no deja copiar solo. El texto está seleccionado: cópialo a mano.';
+    }
+  };
+  const archivo = h('input', { type: 'file', id: 'archivo', accept: '.json,application/json', onchange: async () => {
+    if (!archivo.files[0]) return;
+    texto.value = await archivo.files[0].text();
+    error.textContent = '';
+  } });
+  const confirmacion = h('div');
+  const pedir = () => {
+    if (!texto.value.trim()) { error.textContent = 'Elige el archivo o pega la copia.'; texto.focus(); return; }
+    error.textContent = '';
+    confirmacion.replaceChildren(h('p', { class: 'bloque' }, 'Se sustituirán todos los datos de este dispositivo por los de la copia. No se puede deshacer.'), h('div', { class: 'acciones' },
+      accion('Sustituir mis datos', () => {
+        const r = progreso.recuperar(texto.value.trim());
+        if (!r.ok) { confirmacion.replaceChildren(); error.textContent = r.error; texto.focus(); return; }
+        location.hash = '#inicio';
+      }), accion('Cancelar', () => pintar(), 'boton segundo')));
+    confirmacion.querySelector('.segundo').focus();
+  };
+
+  return ['Copia de mis datos', [
+    h('h1', { tabindex: -1 }, 'Copia de mis datos'),
+    h('p', { class: 'bloque' }, 'SUMAH guarda todo en este navegador. Si borras sus datos o cambias de móvil, se pierde. Con una copia puedes recuperarlo.'),
+    h('section', { class: 'bloque' }, h('h2', null, 'Guardar'), h('p', null, 'Incluye tus cantidades sin cifrar: guárdala donde solo la veas tú.'),
+      h('div', { class: 'acciones' }, puedeDescargar() && accion('Descargar la copia', descargar), accion('Copiar como texto', copiar, puedeDescargar() ? 'boton segundo' : 'boton')), aviso, copiaVisible),
+    h('section', { class: 'bloque' }, h('h2', null, 'Recuperar'), formulario(pedir,
+      h('div', { class: 'campo' }, h('label', { for: 'archivo' }, 'Elige el archivo de la copia'), archivo),
+      h('div', { class: 'campo' }, h('label', { for: 'texto-copia' }, 'O pega aquí el texto'), texto, error),
+      h('button', { class: 'boton segundo' }, 'Recuperar')), confirmacion),
+    volverA('#inicio'),
+  ]];
+}
+
+return { pantallaCopia };
+})();
+modulos['src/presupuesto/presupuesto.js'] = (() => {
+// Presupuesto mensual y ritmos de ahorro. Lógica pura, en céntimos enteros.
+// Solo hace cuentas con lo que escribe la persona: no dice cuánto debería ahorrar.
+const { esCentimosValidos } = modulos['src/ahorrometro/dinero.js'];
+const { esFechaIso, mesDe } = modulos['src/ahorrometro/fechas.js'];
+
+const VERSION_PRESUPUESTO = 1;
+const IDS_GASTO = Object.freeze(['vivienda', 'comida', 'transporte', 'deudas', 'resto']);
+/** A partir de aquí un plazo deja de ser útil y se dice «más de 50 años». */
+const MAX_MESES = 600;
+
+function presupuestoValido(p) {
+  return p?.version === VERSION_PRESUPUESTO && esCentimosValidos(p.ingresosCent) && esFechaIso(p.revisadoEn)
+    && (p.ritmoCent === null || (esCentimosValidos(p.ritmoCent) && p.ritmoCent > 0))
+    && typeof p.gastos === 'object' && p.gastos !== null && IDS_GASTO.every((id) => esCentimosValidos(p.gastos[id]));
+}
+
+function crearPresupuesto({ ingresosCent, gastos, ritmoCent = null }, hoy) {
+  const p = { version: VERSION_PRESUPUESTO, ingresosCent, gastos: Object.fromEntries(IDS_GASTO.map((id) => [id, gastos[id] ?? 0])), ritmoCent, revisadoEn: hoy };
+  if (!presupuestoValido(p)) throw new RangeError('El presupuesto no es válido.');
+  return p;
+}
+
+/** Lo que queda puede ser negativo: se gasta más de lo que se ingresa. */
+function cuentasDelMes(p) {
+  const gastosCent = IDS_GASTO.reduce((s, id) => s + p.gastos[id], 0);
+  return { gastosCent, quedaCent: p.ingresosCent - gastosCent };
+}
+
+/** Meses completos para reunir lo que falta apartando lo mismo cada mes, sin intereses. */
+const mesesPara = (faltaCent, alMesCent) => Math.ceil(faltaCent / alMesCent);
+
+/** Tres ritmos: la mitad, el elegido y una vez y media. No repite cantidades cuando son muy pequeñas. */
+function ritmos(faltaCent, elegidoCent, quedaCent) {
+  if (faltaCent <= 0 || elegidoCent <= 0) return [];
+  const cantidades = [Math.round(elegidoCent / 2), elegidoCent, Math.round(elegidoCent * 1.5)];
+  return [...new Set(cantidades)].filter((c) => c > 0).map((cent) => ({
+    cent, elegido: cent === elegidoCent, meses: mesesPara(faltaCent, cent), cabe: cent <= quedaCent,
+  }));
+}
+
+/** Suma meses a una fecha y devuelve «AAAA-MM». */
+function sumarMeses(fecha, n) {
+  const [a, m] = mesDe(fecha).split('-').map(Number);
+  const total = a * 12 + (m - 1) + n;
+  return `${String(Math.floor(total / 12)).padStart(4, '0')}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Toca revisar cuando ya ha empezado un mes nuevo desde la última vez. */
+const tocaRevisar = (p, hoy) => mesDe(p.revisadoEn) < mesDe(hoy);
+
+return { VERSION_PRESUPUESTO, IDS_GASTO, MAX_MESES, presupuestoValido, crearPresupuesto, cuentasDelMes, mesesPara, ritmos, sumarMeses, tocaRevisar };
+})();
+modulos['app/js/mes.js'] = (() => {
+// «Mi mes»: presupuesto, objetivo, ritmos y revisión. Las cuentas están en src/presupuesto/.
+const { progresoObjetivo, totalesMes } = modulos['src/ahorrometro/ahorro.js'];
+const { mesDe } = modulos['src/ahorrometro/fechas.js'];
+const { retoEnCurso } = modulos['src/ahorrometro/semana.js'];
+const { IDS_GASTO, MAX_MESES, crearPresupuesto, cuentasDelMes, presupuestoValido, ritmos, sumarMeses, tocaRevisar } = modulos['src/presupuesto/presupuesto.js'];
+const { leerEstado } = modulos['app/js/ahorrometro.js'];
+const { h } = modulos['app/js/dom.js'];
+const { accion, campo, dinero, enlace, enTexto, fechaLocal, formulario, leerImporte, plural } = modulos['app/js/piezas.js'];
+
+const GASTOS = {
+  vivienda: ['Vivienda y facturas', 'Alquiler o hipoteca, luz, agua, internet, seguros.'],
+  comida: ['Comida', 'La compra y lo que comes fuera.'],
+  transporte: ['Transporte', 'Coche, combustible, abonos.'],
+  deudas: ['Deudas', 'Cuotas de préstamos y tarjetas, sin contar la hipoteca.'],
+  resto: ['Todo lo demás', 'Ropa, ocio, salud, suscripciones.'],
+};
+const nombreMes = (mes, conAnio = true) => new Date(`${mes}-15T12:00:00Z`).toLocaleDateString('es-ES', { month: 'long', timeZone: 'UTC', ...(conAnio && { year: 'numeric' }) });
+const plazo = (meses) => (meses > MAX_MESES ? 'más de 50 años' : plural(meses, 'mes', 'meses'));
+
+// Se abre el formulario desde el resumen sin cambiar de dirección.
+let editando = false;
+
+/** ctx: { progreso, pintar(idFoco?) } */
+function pantallaMes({ progreso, pintar }) {
+  const hoy = fechaLocal();
+  const p = progreso.presupuesto;
+  if (p !== null && !presupuestoValido(p)) {
+    return ['Mi mes', [h('h1', { tabindex: -1 }, 'No se pueden leer tus datos'), h('p', { class: 'bloque' }, 'Se guardaron con otra versión de la aplicación. Puedes dejarlos como están o empezar de nuevo.'),
+      h('div', { class: 'acciones' }, enlace('#inicio', 'Volver al inicio'), accion('Borrarlos y empezar', () => { progreso.presupuesto = null; pintar(); }))]];
+  }
+  if (p === null || editando) {
+    const eraEdicion = editando;
+    editando = false; // Si se sale por el menú, al volver se ve el resumen.
+    return datos(eraEdicion);
+  }
+  return resumen();
+
+  function datos(cambiar) {
+    const valor = (cent) => (p && cent > 0 ? enTexto(cent) : '');
+    const ingresos = campo({ id: 'ingresos', etiqueta: '¿Cuánto ingresas al mes?', ayuda: 'Lo que te llega a la cuenta. Si varía, un mes normal.', unidad: '€', inicial: p ? enTexto(p.ingresosCent) : '' });
+    const gastos = Object.fromEntries(IDS_GASTO.map((id) => [id, campo({ id, etiqueta: GASTOS[id][0], ayuda: GASTOS[id][1], unidad: '€', inicial: valor(p?.gastos[id]) })]));
+    return ['Mi mes', [
+      h('p', { class: 'ruta' }, 'Mi mes'), h('h1', { tabindex: -1 }, cambiar ? 'Cambiar mis datos' : 'Haz las cuentas de tu mes'),
+      h('p', { class: 'bloque' }, 'Con cifras aproximadas basta. Deja en blanco lo que no tengas. Nada sale de este dispositivo.'),
+      formulario(() => {
+        if (!ingresos.valor.trim()) return ingresos.error('Escribe tus ingresos. Si este mes no tienes, pon 0.');
+        // Se marcan todos los errores y el foco va al primero.
+        const campos = [['ingresos', ingresos], ...Object.entries(gastos)];
+        const leidos = campos.map(([id, c]) => [id, c, leerImporte(c.valor)]);
+        for (const [, c, r] of [...leidos].reverse()) c.error(r.ok ? '' : r.error);
+        if (leidos.some(([, , r]) => !r.ok)) return undefined;
+        const { ingresos: ingresosCent, ...resto } = Object.fromEntries(leidos.map(([id, , r]) => [id, r.cent]));
+        progreso.presupuesto = crearPresupuesto({ ingresosCent, gastos: resto, ritmoCent: p?.ritmoCent ?? null }, hoy);
+        scrollTo(0, 0);
+        return pintar();
+      }, h('div', { class: 'bloque' }, ingresos.nodo), h('fieldset', { class: 'bloque' }, h('legend', { class: 'enunciado' }, '¿Cuánto gastas al mes?'), h('div', { class: 'datos' }, IDS_GASTO.map((id) => gastos[id].nodo))),
+      h('div', { class: 'acciones' }, h('button', { class: 'boton' }, 'Ver mi mes'), cambiar && accion('Cancelar', () => pintar(), 'boton segundo'))),
+    ]];
+  }
+
+  function resumen() {
+    const estado = leerEstado(progreso.ahorrometro, hoy);
+    const { gastosCent, quedaCent } = cuentasDelMes(p);
+    const editar = () => { editando = true; scrollTo(0, 0); pintar(); };
+    return ['Mi mes', [
+      h('h1', { tabindex: -1 }, 'Mi mes'),
+      tocaRevisar(p, hoy) && h('section', { class: 'reto activo' }, h('h2', null, `Empieza ${nombreMes(mesDe(hoy), false)}`), h('p', null, '¿Han cambiado tus ingresos o tus gastos?'),
+        h('div', { class: 'acciones' }, accion('Siguen igual', () => { progreso.presupuesto = { ...p, revisadoEn: hoy }; pintar(); }, 'boton segundo'), accion('Han cambiado', editar, 'boton segundo'))),
+      cuentas(gastosCent, quedaCent, editar),
+      estado ? objetivo(estado, quedaCent) : h('p', { class: 'bloque' }, 'No se puede leer tu objetivo. ', h('a', { href: '#ahorrometro' }, 'Ver qué pasa'), '.'),
+      estado && revision(estado),
+      opciones(),
+    ]];
+  }
+
+  function cuentas(gastosCent, quedaCent, editar) {
+    // Todas las barras usan la misma escala: lo mayor entre ingresos y gastos.
+    const escala = Math.max(p.ingresosCent, gastosCent, 1);
+    const fila = (nombre, cent, clase) => h('li', { class: clase }, h('span', null, nombre), h('b', null, dinero(cent)), h('i', { style: `width:${(100 * cent) / escala}%` }));
+    const conGasto = IDS_GASTO.filter((id) => p.gastos[id] > 0).sort((a, b) => p.gastos[b] - p.gastos[a]);
+    return h('section', { class: 'bloque' },
+      h('p', { class: 'nota', style: 'margin:0' }, quedaCent < 0 ? 'Según tus datos, cada mes te faltan' : 'Según tus datos, cada mes te quedan'),
+      h('p', { class: 'total' }, dinero(Math.abs(quedaCent))),
+      h('p', null, `Ingresas ${dinero(p.ingresosCent)} y gastas ${dinero(gastosCent)}. `,
+        quedaCent < 0 ? 'Puede ser un mes raro o un dato que no es de todos los meses. Repásalos con calma: verlo es el primer paso para entenderlo.'
+          : quedaCent === 0 ? 'Todo lo que entra sale. Mirar en qué se va ayuda a ver si hay algo que quieras cambiar.'
+            : 'Si en la cuenta te suele quedar menos, quizá falte algún gasto que no es de todos los meses, como un seguro o un regalo.'),
+      conGasto.length > 0 && h('ul', { class: 'gastos' }, conGasto.map((id) => fila(GASTOS[id][0], p.gastos[id])), quedaCent > 0 && fila('Te queda', quedaCent, 'queda')),
+      accion('Cambiar mis datos', editar, 'boton segundo'));
+  }
+
+  function objetivo(estado, quedaCent) {
+    const o = estado.objetivos.find((x) => !progresoObjetivo(x).alcanzado) ?? estado.objetivos.at(-1);
+    if (!o) return h('section', { class: 'bloque' }, h('h2', null, 'Mi objetivo'), h('p', null, 'Ponle nombre y cantidad a lo que quieres reunir. Por ejemplo, 1.000 € para imprevistos.'), h('a', { class: 'boton', href: '#mes-objetivo' }, 'Crear mi objetivo'));
+    const x = progresoObjetivo(o);
+    return h('section', { class: 'bloque' }, h('h2', null, 'Mi objetivo'),
+      h('div', { class: 'barra' }, h('i', { style: `width:${x.porcentaje}%` })),
+      h('p', null, `${o.nombre}: ${dinero(x.acumuladoCent)} de ${dinero(o.importeCent)}.`, x.alcanzado && ' ¡Lo has reunido!'),
+      h('div', { class: 'acciones' }, x.alcanzado ? enlace('#mes-objetivo', 'Ponerme otro objetivo') : [enlace('#mes-aportar', 'Añadir dinero'), enlace('#mes-cambiar', 'Cambiar el objetivo')]),
+      !x.alcanzado && escenarios(o.importeCent - x.acumuladoCent, quedaCent));
+  }
+
+  function escenarios(faltaCent, quedaCent) {
+    if (quedaCent <= 0) return h('p', { class: 'bloque' }, 'Con estos datos no queda dinero al mes para calcular un ritmo. Tu objetivo sigue guardado para cuando quieras.');
+    const ritmo = campo({ id: 'ritmo', etiqueta: '¿Cuánto te gustaría apartar al mes?', ayuda: 'Solo para hacer la cuenta. Puedes cambiarlo cuando quieras.', unidad: '€', inicial: p.ritmoCent ? enTexto(p.ritmoCent) : '' });
+    const lista = p.ritmoCent ? ritmos(faltaCent, p.ritmoCent, quedaCent) : [];
+    const elegido = lista.find((r) => r.elegido);
+    return h('div', { class: 'bloque' }, h('h3', null, '¿Cuánto tardaría?'), formulario(() => {
+      const cent = ritmo.importe();
+      if (cent) { progreso.presupuesto = { ...p, ritmoCent: cent }; pintar('ritmos'); }
+    }, h('div', { class: 'bloque', style: 'margin-top:.75rem' }, ritmo.nodo), h('button', { class: 'boton' }, 'Calcular')),
+    elegido && [
+      h('h3', { id: 'ritmos', tabindex: -1, class: 'bloque' }, 'Tres ritmos para comparar'),
+      h('ul', { class: 'ritmos' }, lista.map((r) => h('li', { class: r.elegido ? 'elegido' : '' }, h('span', null, `${dinero(r.cent)} al mes`), h('b', null, plazo(r.meses)),
+        r.meses <= MAX_MESES && h('small', null, `Hacia ${nombreMes(sumarMeses(hoy, r.meses))}`), !r.cabe && h('small', null, 'Es más de lo que te queda al mes')))),
+      h('p', { class: 'nota' }, `De dónde sale: te faltan ${dinero(faltaCent)}. Dividido entre ${dinero(elegido.cent)} al mes y redondeado hacia arriba, ${plazo(elegido.meses)}, contando desde el mes que viene. No incluye intereses y supone que apartas lo mismo cada mes. Es una cuenta, no una promesa.`),
+    ]);
+  }
+
+  function revision(estado) {
+    const actual = mesDe(hoy);
+    const previo = sumarMeses(hoy, -1);
+    const esteMes = totalesMes(estado, actual).confirmadoCent;
+    const mesPasado = totalesMes(estado, previo).confirmadoCent;
+    return h('section', { class: 'bloque' }, h('h2', null, `Cómo va ${nombreMes(actual, false)}`),
+      h('dl', { class: 'desglose' }, [[`Apartado en ${nombreMes(actual, false)}`, esteMes], mesPasado > 0 && [`Apartado en ${nombreMes(previo, false)}`, mesPasado], p.ritmoCent && ['El ritmo que elegiste', p.ritmoCent]].filter(Boolean)
+        .map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, dinero(v))))),
+      h('p', null, esteMes === 0 ? 'Aquí aparecerá lo que apartes con tus retos o añadas a tu objetivo.'
+        : p.ritmoCent && esteMes >= p.ritmoCent ? 'Has llegado al ritmo que elegiste.' : 'Cada mes es distinto. Todo lo que apartas cuenta.'),
+      h('a', { class: 'boton', href: '#ahorrometro' }, retoEnCurso(estado) ? 'Ver mi reto de la semana' : 'Elegir un reto para esta semana'));
+  }
+
+  function opciones() {
+    const borrado = h('div', null, accion('Borrar mi presupuesto', () => {
+      borrado.replaceChildren(h('p', null, '¿Borrar tus ingresos, gastos y ritmo de este dispositivo? No se puede deshacer. Tu objetivo no se borra.'), h('div', { class: 'acciones' },
+        accion('Borrar', () => { progreso.presupuesto = null; scrollTo(0, 0); pintar(); }), accion('Cancelar', () => pintar(), 'boton segundo')));
+      borrado.querySelector('.segundo').focus();
+    }, 'enlace'));
+    return [h('details', null, h('summary', null, 'Más opciones'), h('div', { class: 'acciones', style: 'margin-top:0' }, enlace('#copia', 'Copia de mis datos')), borrado),
+      h('p', { class: 'nota', style: 'margin-top:1rem' }, 'Simulación educativa con los datos que escribes tú. No es asesoramiento financiero.')];
+  }
+}
+
+return { pantallaMes };
+})();
 modulos['app/js/paisaje.js'] = (() => {
 // Paisaje de la portada: colinas y sol con los colores de la marca. Es decorativo.
 const { svg } = modulos['app/js/dom.js'];
@@ -1791,14 +2075,63 @@ function pantallaPregunta(q, { respuesta, semilla, responder, calculadora }) {
 
 return { pantallaPregunta };
 })();
+modulos['src/copia.js'] = (() => {
+// Copia de los datos del navegador. Al recuperarla se comprueba entera: una copia rota no puede sustituir a unos datos buenos.
+const { VERSION_ESTADO, ESTADOS_REGISTRO } = modulos['src/ahorrometro/constantes.js'];
+const { esCentimosValidos } = modulos['src/ahorrometro/dinero.js'];
+const { validarPerfil } = modulos['src/ahorrometro/estado.js'];
+const { esFechaIso } = modulos['src/ahorrometro/fechas.js'];
+const { presupuestoValido } = modulos['src/presupuesto/presupuesto.js'];
+
+const esObjeto = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
+const esTexto = (x) => typeof x === 'string';
+const listaDe = (x, prueba) => Array.isArray(x) && x.every(prueba);
+const fechaONada = (x) => x === null || x === undefined || esFechaIso(x);
+const RUTA = /^#(leccion|pregunta|final)(-\d+){2,3}$/;
+
+const respuesta = (r) => esObjeto(r) && (esTexto(r.texto) || (typeof r.correcta === 'boolean' && (esTexto(r.valor) || listaDe(r.valor, esTexto))));
+const leccion = (l) => esObjeto(l) && listaDe(l.vistas, esTexto) && esObjeto(l.respuestas) && Object.values(l.respuestas).every(respuesta)
+  && Number.isInteger(l.semilla) && (l.ruta === null || (esTexto(l.ruta) && RUTA.test(l.ruta)));
+const anotacion = (a) => esObjeto(a) && esTexto(a.id) && esCentimosValidos(a.cent) && esFechaIso(a.fecha);
+const objetivo = (o) => esObjeto(o) && esTexto(o.id) && esTexto(o.nombre) && esCentimosValidos(o.importeCent) && o.importeCent > 0
+  && listaDe(o.aportaciones, (a) => anotacion(a) && esTexto(a.origen));
+const FECHA_DE = { propuesto: 'propuestoEn', aceptado: 'aceptadoEn', completado: 'completadoEn', rechazado: 'rechazadoEn' };
+const registro = (r) => esObjeto(r) && [r.id, r.retoId, r.categoria].every(esTexto) && ESTADOS_REGISTRO.includes(r.estado) && esFechaIso(r[FECHA_DE[r.estado]])
+  && [r.propuestoEn, r.aceptadoEn, r.completadoEn, r.rechazadoEn].every(fechaONada) && esCentimosValidos(r.declaradoCent) && listaDe(r.confirmaciones, anotacion);
+const ahorrometro = (e) => esObjeto(e) && e.version === VERSION_ESTADO && Number.isInteger(e.contador)
+  && (e.perfil === null || (Object.keys(validarPerfil(e.perfil)).length === 0 && esFechaIso(e.perfil.creadoEn)))
+  && listaDe(e.objetivos, objetivo) && listaDe(e.registros, registro) && Array.isArray(e.revisiones)
+  && listaDe(e.minis ?? [], (m) => esObjeto(m) && esFechaIso(m.fecha));
+
+const datosValidos = (d, version) => esObjeto(d) && d.version === version && esObjeto(d.lecciones) && Object.values(d.lecciones).every(leccion)
+  && (d.calculadora === null || (esObjeto(d.calculadora) && Object.values(d.calculadora).every(esTexto)))
+  && (d.ahorrometro === null || ahorrometro(d.ahorrometro))
+  && (d.presupuesto === null || d.presupuesto === undefined || presupuestoValido(d.presupuesto));
+
+const crearCopia = (datos, hoy) => JSON.stringify({ app: 'SUMAH', creada: hoy, datos });
+
+/** Devuelve { ok, datos, creada } o { ok: false, error } con un mensaje para la persona. */
+function leerCopia(texto, version) {
+  let c;
+  try { c = JSON.parse(texto); } catch { return { ok: false, error: 'No parece una copia de SUMAH. Comprueba que esté completa.' }; }
+  if (c?.app !== 'SUMAH' || !esObjeto(c.datos)) return { ok: false, error: 'No parece una copia de SUMAH. Comprueba que esté completa.' };
+  if (Number.isInteger(c.datos.version) && c.datos.version > version) return { ok: false, error: 'La copia se hizo con una versión más nueva de SUMAH.' };
+  if (!esFechaIso(c.creada) || !datosValidos(c.datos, version)) return { ok: false, error: 'La copia está dañada. No se ha cambiado nada.' };
+  return { ok: true, datos: c.datos, creada: c.creada };
+}
+
+return { crearCopia, leerCopia };
+})();
 modulos['app/js/progreso.js'] = (() => {
 // Progreso en el navegador, con versión del formato (DC15).
+const { crearCopia, leerCopia } = modulos['src/copia.js'];
+
 const CLAVE = 'sumah/progreso';
 /** Nombre anterior del producto. Solo se lee, para no perder lo guardado antes de llamarse SUMAH. */
 const CLAVE_ANTERIOR = 'investment-intelligence/progreso';
 const VERSION = 1;
 
-const vacio = () => ({ version: VERSION, lecciones: {}, calculadora: null, ahorrometro: null });
+const vacio = () => ({ version: VERSION, lecciones: {}, calculadora: null, ahorrometro: null, presupuesto: null });
 const esObjeto = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 function crearProgreso(almacen) {
@@ -1831,8 +2164,17 @@ function crearProgreso(almacen) {
     set calculadora(v) { datos.calculadora = v; guardar(); },
     get ahorrometro() { return datos.ahorrometro; },
     set ahorrometro(v) { datos.ahorrometro = v; guardar(); },
-    /** Borra las lecciones y la calculadora. El Ahorrómetro se borra desde su propia pantalla. */
-    borrar() { datos = { ...vacio(), ahorrometro: datos.ahorrometro }; guardar(); },
+    get presupuesto() { return datos.presupuesto; },
+    set presupuesto(v) { datos.presupuesto = v; guardar(); },
+    /** Borra las lecciones y la calculadora. El Ahorrómetro y el presupuesto se borran desde sus pantallas. */
+    borrar() { datos = { ...vacio(), ahorrometro: datos.ahorrometro, presupuesto: datos.presupuesto }; guardar(); },
+    copia: (hoy) => crearCopia(datos, hoy),
+    /** Sustituye todo por la copia si es válida. Si no, no cambia nada y devuelve el error. */
+    recuperar(texto) {
+      const r = leerCopia(texto, VERSION);
+      if (r.ok) { datos = { ...vacio(), ...r.datos }; guardar(); }
+      return r;
+    },
   };
 }
 
@@ -1845,7 +2187,9 @@ const { botonTermino, seccion } = modulos['app/js/bloques.js'];
 const { pantallaCalculadora } = modulos['app/js/calculadora.js'];
 const { LECCIONES, RESUMEN, UMBRAL } = modulos['app/js/config.js'];
 const { cargarDatos } = modulos['app/js/datos.js'];
+const { pantallaCopia } = modulos['app/js/copia.js'];
 const { h } = modulos['app/js/dom.js'];
+const { pantallaMes } = modulos['app/js/mes.js'];
 const { paisaje } = modulos['app/js/paisaje.js'];
 const { resultados } = modulos['app/js/evaluar.js'];
 const { pantallaPregunta } = modulos['app/js/preguntas.js'];
@@ -1878,6 +2222,7 @@ function primerosPasos() {
   };
   return [
     leccionDe('0.1', 'Aprende a pagarte a ti primero'),
+    { titulo: 'Haz las cuentas de tu mes', resumen: 'Lo que ingresas, lo que gastas y lo que te queda. Con cifras aproximadas basta.', href: '#mes', hecho: progreso.presupuesto !== null },
     { titulo: 'Elige tu primer reto de ahorro', resumen: 'Una acción pequeña para esta semana. Tú eliges cuál.', href: '#ahorrometro', hecho: (progreso.ahorrometro?.registros?.length ?? 0) > 0 },
     leccionDe('1.5', 'Entiende el interés compuesto'),
     { titulo: 'Haz tu primera simulación', resumen: 'Cambia un dato y mira qué pones tú y qué son intereses.', href: '#calculadora', hecho: progreso.calculadora !== null },
@@ -1904,6 +2249,7 @@ function inicio() {
     h('p', { class: 'nota' }, progreso.persiste
       ? 'Versión en pruebas: los retos están pendientes de revisión. Tu progreso se guarda solo en este navegador.'
       : 'Versión en pruebas: los retos están pendientes de revisión. Este navegador no permite guardar: tu progreso se perderá al cerrar la página.'),
+    h('p', null, h('a', { href: '#copia' }, 'Guardar o recuperar una copia de mis datos')),
   ]];
 }
 
@@ -1911,7 +2257,7 @@ function aprender() {
   const borrado = h('div', null, h('button', {
     class: 'enlace', type: 'button',
     onclick: () => {
-      borrado.replaceChildren(h('p', null, '¿Borrar lo leído, las respuestas y los datos de la calculadora de este dispositivo? No se puede deshacer. El Ahorrómetro no se borra.'), h('div', { class: 'acciones' },
+      borrado.replaceChildren(h('p', null, '¿Borrar lo leído, las respuestas y los datos de la calculadora de este dispositivo? No se puede deshacer. Tu mes y el Ahorrómetro no se borran.'), h('div', { class: 'acciones' },
         h('button', { class: 'boton', type: 'button', onclick: () => { progreso.borrar(); pintar(); } }, 'Borrar'),
         h('button', { class: 'boton segundo', type: 'button', onclick: () => pintar() }, 'Cancelar')));
       borrado.querySelector('.segundo').focus();
@@ -2011,7 +2357,9 @@ function calculadora() {
 function pantalla(hash) {
   if (hash === '#aprender') return aprender();
   if (hash === '#calculadora') return calculadora();
-  if (hash.startsWith('#ahorrometro')) return pantallaAhorrometro(hash, { progreso, datos, pintar });
+  if (hash === '#mes') return pantallaMes({ progreso, pintar });
+  if (hash === '#copia') return pantallaCopia({ progreso, pintar });
+  if (hash.startsWith('#ahorrometro') || hash.startsWith('#mes-')) return pantallaAhorrometro(hash, { progreso, datos, pintar });
   const m = hash.match(/^#(leccion|pregunta|final)-(\d+)-(\d+)(?:-(\d+))?$/);
   const l = m && datos.lecciones.get(`${m[2]}.${m[3]}`);
   const n = Number(m?.[4]);
@@ -2027,7 +2375,7 @@ function pintar(foco) {
   const [nombre, nodos] = pantalla(location.hash);
   document.title = `${nombre} · SUMAH`;
   principal.replaceChildren(...nodos.flat(Infinity).filter(Boolean));
-  const zona = location.hash.match(/^#(leccion|pregunta|final)-/) ? '#aprender' : ['#aprender', '#ahorrometro', '#calculadora'].find((z) => location.hash.startsWith(z)) ?? '#inicio';
+  const zona = location.hash.match(/^#(leccion|pregunta|final)-/) ? '#aprender' : ['#aprender', '#mes', '#ahorrometro', '#calculadora'].find((z) => location.hash.startsWith(z)) ?? '#inicio';
   for (const a of document.querySelectorAll('.principal a')) a.toggleAttribute('aria-current', a.getAttribute('href') === zona);
   document.querySelector('.principal [aria-current]').setAttribute('aria-current', location.hash === zona || !location.hash ? 'page' : 'true');
   return (foco ? document.getElementById(foco) : principal.querySelector('h1'))?.focus({ preventScroll: !foco });
