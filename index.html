@@ -289,17 +289,21 @@ const enSemana = (fecha, lunes) => !!fecha && fecha >= lunes && fecha <= sumarDi
 return { esFechaIso, sumarDias, diferenciaDias, inicioSemana, mesDe, enSemana };
 })();
 modulos['src/presupuesto/activos.js'] = (() => {
-// Lo que tiene la persona, con el valor que escribe ella. Lógica pura, en céntimos enteros.
+// Lo que tiene y lo que debe la persona, con el valor que escribe ella. Lógica pura, en céntimos enteros.
 // Solo suma y reparte: no puntúa el reparto ni dice qué cambiar.
 const { esCentimosValidos } = modulos['src/ahorrometro/dinero.js'];
 const { esFechaIso } = modulos['src/ahorrometro/fechas.js'];
 
 const VERSION_ACTIVOS = 1;
 const TIPOS_ACTIVO = Object.freeze(['cuentas', 'depositos', 'renta_fija', 'acciones', 'mixtos', 'metales', 'cripto', 'inmuebles', 'otros']);
+/** Las deudas van en la misma lista: se guardan, se cambian y se copian igual, y solo se distinguen por el tipo. */
+const TIPOS_DEUDA = Object.freeze(['hipoteca', 'prestamo', 'tarjeta', 'otra_deuda']);
 const MAX_ACTIVOS = 50;
 const MAX_NOMBRE = 40;
 
-const activoValido = (a) => typeof a === 'object' && a !== null && Number.isInteger(a.id) && a.id > 0 && TIPOS_ACTIVO.includes(a.tipo)
+const esDeuda = (a) => TIPOS_DEUDA.includes(a.tipo);
+
+const activoValido = (a) => typeof a === 'object' && a !== null && Number.isInteger(a.id) && a.id > 0 && (TIPOS_ACTIVO.includes(a.tipo) || esDeuda(a))
   && typeof a.nombre === 'string' && a.nombre.length <= MAX_NOMBRE && esCentimosValidos(a.cent) && a.cent > 0 && esFechaIso(a.fecha);
 
 const activosValidos = (x) => x?.version === VERSION_ACTIVOS && Array.isArray(x.lista) && x.lista.length <= MAX_ACTIVOS
@@ -323,10 +327,19 @@ function quitarActivo(activos, id) {
   return lista.length ? { ...activos, lista } : null;
 }
 
-/** Total y reparto por tipo, de más a menos. Los porcentajes son enteros y siempre suman 100. */
+const suma = (lista) => lista.reduce((s, a) => s + a.cent, 0);
+
+/** Lo que tiene, lo que debe y la resta: el patrimonio neto de la lección 2.4. Puede ser negativo. */
+function situacion(activos) {
+  const debeCent = suma(activos.lista.filter(esDeuda));
+  const tieneCent = suma(activos.lista) - debeCent;
+  return { tieneCent, debeCent, netoCent: tieneCent - debeCent };
+}
+
+/** Total de lo que tiene, sin restar deudas, y reparto por tipo, de más a menos. Los porcentajes son enteros y siempre suman 100. */
 function reparto(activos) {
-  const totalCent = activos.lista.reduce((s, a) => s + a.cent, 0);
-  const grupos = TIPOS_ACTIVO.map((tipo) => ({ tipo, cent: activos.lista.reduce((s, a) => s + (a.tipo === tipo ? a.cent : 0), 0) })).filter((g) => g.cent > 0);
+  const totalCent = situacion(activos).tieneCent;
+  const grupos = TIPOS_ACTIVO.map((tipo) => ({ tipo, cent: suma(activos.lista.filter((a) => a.tipo === tipo)) })).filter((g) => g.cent > 0);
   const exactos = grupos.map((g) => (100 * g.cent) / totalCent);
   const pcts = exactos.map(Math.floor);
   // Lo que falta hasta 100 va a los que más decimales han perdido.
@@ -342,7 +355,7 @@ const SIN_PRECIO = ['cuentas', 'depositos'];
 
 /**
  * Hechos sobre el reparto, sin nota ni consejo (DC61): qué pesa más, cuánto bajaría el total si bajara lo que más pesa
- * de lo que tiene un precio que cambia, y cuánto hay a mano. meses es null si no se conocen los gastos esenciales.
+ * de lo que tiene un precio que cambia, y cuánto hay a mano. Necesita al menos un activo. meses es null si no se conocen los gastos esenciales.
  */
 function describirReparto(activos, esencialesCent = 0) {
   const { totalCent, grupos } = reparto(activos);
@@ -351,6 +364,7 @@ function describirReparto(activos, esencialesCent = 0) {
   const bajaCent = conPrecio ? Math.round(conPrecio.cent * BAJADA_EJEMPLO) : 0;
   return {
     mayor: grupos[0],
+    tipos: grupos.length,
     bajada: conPrecio ? { tipo: conPrecio.tipo, bajaCent, pctTotal: (100 * bajaCent) / totalCent } : null,
     aManoCent,
     meses: esencialesCent > 0 ? aManoCent / esencialesCent : null,
@@ -358,7 +372,7 @@ function describirReparto(activos, esencialesCent = 0) {
   };
 }
 
-return { VERSION_ACTIVOS, TIPOS_ACTIVO, MAX_ACTIVOS, MAX_NOMBRE, activosValidos, guardarActivo, quitarActivo, reparto, BAJADA_EJEMPLO, describirReparto };
+return { VERSION_ACTIVOS, TIPOS_ACTIVO, TIPOS_DEUDA, MAX_ACTIVOS, MAX_NOMBRE, esDeuda, activosValidos, guardarActivo, quitarActivo, situacion, reparto, BAJADA_EJEMPLO, describirReparto };
 })();
 modulos['src/presupuesto/presupuesto.js'] = (() => {
 // Presupuesto mensual y ritmos de ahorro. Lógica pura, en céntimos enteros.
@@ -578,8 +592,8 @@ const enTexto = (cent) => String(cent / 100).replace('.', ',');
 return { dinero, fechaLocal, sinMiles, leerImporte, campo, grupo, enlace, accion, formulario, volverA, plural, enTexto };
 })();
 modulos['app/js/activos.js'] = (() => {
-// «Lo que tengo», dentro de «Mi cartera»: la lista de activos y cómo se reparte. Las cuentas están en src/presupuesto/activos.js.
-const { MAX_ACTIVOS, MAX_NOMBRE, TIPOS_ACTIVO, activosValidos, describirReparto, guardarActivo, quitarActivo, reparto } = modulos['src/presupuesto/activos.js'];
+// «Lo que tengo y lo que debo», dentro de «Mi cartera»: la lista, la resta y cómo se reparte. Las cuentas están en src/presupuesto/activos.js.
+const { MAX_ACTIVOS, MAX_NOMBRE, TIPOS_ACTIVO, TIPOS_DEUDA, activosValidos, describirReparto, esDeuda, guardarActivo, quitarActivo, reparto, situacion } = modulos['src/presupuesto/activos.js'];
 const { gastosEsenciales, presupuestoValido } = modulos['src/presupuesto/presupuesto.js'];
 const { h } = modulos['app/js/dom.js'];
 const { numero } = modulos['app/js/formato.js'];
@@ -595,6 +609,10 @@ const TIPOS = {
   cripto: 'Criptoactivos',
   inmuebles: 'Vivienda y otros inmuebles',
   otros: 'Otros',
+  hipoteca: 'Hipoteca',
+  prestamo: 'Préstamo',
+  tarjeta: 'Tarjeta con pago aplazado',
+  otra_deuda: 'Otra deuda',
 };
 /** El riesgo principal de cada tipo. Describe: no dice si tener más o menos. */
 const RIESGOS = {
@@ -607,18 +625,31 @@ const RIESGOS = {
   cripto: 'Su precio cambia muy deprisa y puedes perderlo todo. Los supervisores europeos avisan de que la protección es limitada y de que no hay fondo de garantía.',
   inmuebles: 'Vender lleva tiempo y gastos, y el precio también puede bajar. Suele ser mucho dinero en un solo sitio.',
   otros: 'Puede costar saber cuánto valen de verdad y encontrar a quien los compre.',
+  hipoteca: 'La vivienda responde de la deuda: si no se paga, se puede perder. Con tipo variable, además, la cuota puede subir.',
+  prestamo: 'La cuota hay que pagarla aunque bajen los ingresos. Retrasarse suele añadir intereses y gastos.',
+  tarjeta: 'Con una cuota pequeña, gran parte se va en intereses y la deuda baja muy despacio.',
+  otra_deuda: 'Depende de lo acordado: cuánto cuesta, cuándo se devuelve y qué pasa si hay un retraso.',
 };
 const NUEVO = '#mes-activo';
+const NUEVA_DEUDA = '#mes-deuda';
+const TITULO = 'Lo que tengo y lo que debo';
 const deId = (id) => `${NUEVO}-${id}`;
 const fecha = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+const conSigno = (cent) => `${cent < 0 ? '−' : ''}${dinero(Math.abs(cent))}`;
+
 /** Qué enseña el reparto y qué riesgos tiene. Sin nota y sin decir qué comprar o vender (DC61). */
 function lecturaDelReparto(activos, esencialesCent) {
-  const { mayor, bajada, aManoCent, meses, variosFondos } = describirReparto(activos, esencialesCent);
+  const { tieneCent, debeCent, netoCent } = situacion(activos);
+  const deCada100 = Math.round((100 * debeCent) / tieneCent);
+  const deuda = debeCent > 0 && netoCent >= 0 && `Por cada 100 € que tienes, debes ${deCada100 < 1 ? 'menos de 1 €' : `${numero(deCada100, 0)} €`}. Lo que tienes puede cambiar de precio, pero lo que debes sigue igual hasta que lo pagas.`;
+  if (tieneCent === 0) return ['Solo has apuntado deudas. Si añades lo que tienes, verás la imagen completa.'];
+  const { mayor, tipos, bajada, aManoCent, meses, variosFondos } = describirReparto(activos, esencialesCent);
   return [
-    mayor.pct === 100 ? `${new Set(activos.lista.map((a) => a.tipo)).size === 1 ? 'Todo' : 'Casi todo'} lo que has apuntado es de un solo tipo: «${TIPOS[mayor.tipo]}». Lo que le pase a ese tipo le pasa al conjunto.`
-      : `Lo que más pesa es «${TIPOS[mayor.tipo]}»: un ${mayor.pct} % del total. Cuanto más pesa una cosa, más depende de ella el conjunto.`,
-    bajada && `Un ejemplo: si lo que tienes en «${TIPOS[bajada.tipo]}» bajara un 20 %, el total bajaría ${dinero(bajada.bajaCent)}, un ${numero(bajada.pctTotal, 1)} %. Es una cuenta para hacerse una idea, no una previsión.`,
+    mayor.pct === 100 ? `${tipos === 1 ? 'Todo' : 'Casi todo'} lo que tienes apuntado es de un solo tipo: «${TIPOS[mayor.tipo]}». Lo que le pase a ese tipo le pasa al conjunto.`
+      : `Lo que más pesa es «${TIPOS[mayor.tipo]}»: un ${mayor.pct} % de lo que tienes. Cuanto más pesa una cosa, más depende de ella el conjunto.`,
+    deuda,
+    bajada && `Un ejemplo: si lo que tienes en «${TIPOS[bajada.tipo]}» bajara un 20 %, tendrías ${dinero(bajada.bajaCent)} menos, un ${numero(bajada.pctTotal, 1)} %.${debeCent > 0 ? ` Restando lo que debes, pasarías de ${conSigno(netoCent)} a ${conSigno(netoCent - bajada.bajaCent)}.` : ''} Es una cuenta para hacerse una idea, no una previsión.`,
     aManoCent === 0 ? 'No has apuntado cuentas ni efectivo. Con lo demás, ante un imprevisto, puede que haya que esperar o vender en un mal momento.'
       : `En cuentas y efectivo hay ${dinero(aManoCent)}, que se pueden usar enseguida.${meses === null ? '' : ` Con los gastos esenciales de tu presupuesto, ${dinero(esencialesCent)}, darían para ${meses < 0.1 ? 'menos de un mes' : meses > 120 ? 'más de 10 años' : `unos ${numero(meses, 1)} meses`}.`}`,
     variosFondos && 'Tener varios fondos o acciones no asegura que estén repartidos: pueden llevar dentro las mismas empresas. Esta lista no lo ve.',
@@ -628,52 +659,63 @@ function lecturaDelReparto(activos, esencialesCent) {
 /** El apartado que se ve en «Mi cartera». */
 function seccionActivos({ progreso, pintar }) {
   const activos = progreso.activos;
-  const marco = (...x) => h('section', { class: 'bloque' }, h('h2', { id: 'activos', tabindex: -1 }, 'Lo que tengo'), x);
+  const anadir = h('div', { class: 'acciones' }, enlace(NUEVO, 'Añadir algo que tengo'), enlace(NUEVA_DEUDA, 'Añadir una deuda'));
+  const marco = (...x) => h('section', { class: 'bloque' }, h('h2', { id: 'activos', tabindex: -1 }, TITULO), x);
   if (activos === null) {
-    return marco(h('p', null, 'Apunta tus cuentas, inversiones y otros bienes para ver cuánto suman y cómo se reparten. Tú pones el valor de cada uno, y nada sale de este dispositivo.'), enlace(NUEVO, 'Añadir lo primero'));
+    return marco(h('p', null, 'Apunta tus cuentas, inversiones y otros bienes, y también tus deudas, para ver cuánto tienes de verdad y cómo se reparte. Tú pones las cifras, y nada sale de este dispositivo.'), anadir);
   }
   if (!activosValidos(activos)) {
     return marco(h('p', null, 'No se puede leer lo que apuntaste: se guardó con otra versión de la aplicación.'), accion('Borrarlo y empezar', () => { progreso.activos = null; pintar('activos'); }, 'boton segundo'));
   }
-  const { totalCent, grupos } = reparto(activos);
+  const { tieneCent, debeCent, netoCent } = situacion(activos);
+  const { grupos } = reparto(activos);
   const lista = [...activos.lista].sort((a, b) => b.cent - a.cent);
+  const deudas = TIPOS_DEUDA.filter((t) => lista.some((a) => a.tipo === t));
+  const unoAUno = (titulo, fecha0, xs) => xs.length > 0 && [h('h3', null, titulo), h('ul', { class: 'objetivos activos' }, xs.map((a) => h('li', null,
+    h('span', null, h('a', { href: deId(a.id) }, a.nombre || TIPOS[a.tipo]), h('small', null, `${a.nombre ? `${TIPOS[a.tipo]}. ` : ''}${fecha0} ${fecha(a.fecha)}`)), h('b', null, dinero(a.cent)))))];
   return marco(
-    h('p', { class: 'nota', style: 'margin:0' }, 'Según lo que has apuntado, suma'),
-    h('p', { class: 'total' }, dinero(totalCent)),
-    h('h3', null, 'Cómo se reparte'),
-    h('ul', { class: 'gastos' }, grupos.map((g) => h('li', null, h('span', null, TIPOS[g.tipo]), h('b', null, g.pct === 0 ? 'menos del 1 %' : `${g.pct} %`), h('i', { style: `width:${(100 * g.cent) / totalCent}%` })))),
-    h('h3', null, 'Qué se ve en este reparto'),
+    h('p', { class: 'nota', style: 'margin:0' }, debeCent > 0 ? 'Lo que tienes menos lo que debes' : 'Según lo que has apuntado, tienes'),
+    h('p', { class: 'total' }, conSigno(netoCent)),
+    debeCent > 0 && [
+      h('dl', { class: 'desglose' }, [['Lo que tengo', tieneCent], ['Lo que debo', -debeCent]].map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, conSigno(v))))),
+      netoCent < 0 && h('p', null, 'Sale negativo porque lo que debes suma más que lo que has apuntado. Puede faltar algo en la lista, o puede que lo que compraste a crédito ya valga menos.'),
+      h('p', null, 'Es tu ', h('a', { href: '#leccion-2-4-1' }, 'patrimonio neto'), ': una foto de hoy, no una nota.'),
+    ],
+    grupos.length > 0 && h('h3', null, 'Cómo se reparte lo que tengo'),
+    grupos.length > 0 && h('ul', { class: 'gastos' }, grupos.map((g) => h('li', null, h('span', null, TIPOS[g.tipo]), h('b', null, g.pct === 0 ? 'menos del 1 %' : `${g.pct} %`), h('i', { style: `width:${(100 * g.cent) / tieneCent}%` })))),
+    h('h3', null, 'Qué se ve aquí'),
     lecturaDelReparto(activos, presupuestoValido(progreso.presupuesto) ? gastosEsenciales(progreso.presupuesto) : 0).map((x) => h('p', null, x)),
-    h('details', null, h('summary', null, 'Los riesgos de lo que tienes'), h('ul', null, grupos.map((g) => h('li', null, h('strong', null, `${TIPOS[g.tipo]}. `), RIESGOS[g.tipo]))),
-      h('p', null, 'Para entenderlos mejor: ', h('a', { href: '#leccion-3-5-1' }, 'Diversificación'), ' y ', h('a', { href: '#leccion-3-10-1' }, 'Mapa de clases de activos'), '.')),
-    h('p', { class: 'nota' }, 'Esto describe tu reparto, no lo puntúa. Que te vaya bien o no depende de tu plazo, tus reservas y lo que podrías perder, y SUMAH no lo sabe. No es una recomendación de comprar ni de vender.'),
-    h('h3', null, 'Uno a uno'),
-    h('ul', { class: 'objetivos activos' }, lista.map((a) => h('li', null,
-      h('span', null, h('a', { href: deId(a.id) }, a.nombre || TIPOS[a.tipo]), h('small', null, `${a.nombre ? `${TIPOS[a.tipo]}. ` : ''}Valor del ${fecha(a.fecha)}`)), h('b', null, dinero(a.cent))))),
-    activos.lista.length < MAX_ACTIVOS ? enlace(NUEVO, 'Añadir otro') : h('p', { class: 'nota' }, `Has llegado al máximo de ${MAX_ACTIVOS}.`),
-    h('p', { class: 'nota', style: 'margin-top:1rem' }, 'Los valores no se actualizan solos: toca un nombre para cambiar el suyo. Esta suma no resta lo que debes, como una hipoteca.'),
+    h('details', null, h('summary', null, deudas.length ? 'Los riesgos de lo que tengo y lo que debo' : 'Los riesgos de lo que tengo'), h('ul', null, [...grupos.map((g) => g.tipo), ...deudas].map((t) => h('li', null, h('strong', null, `${TIPOS[t]}. `), RIESGOS[t]))),
+      h('p', null, 'Para entenderlos mejor: ', h('a', { href: '#leccion-3-5-1' }, 'Diversificación'), deudas.length ? ', ' : ' y ', h('a', { href: '#leccion-3-10-1' }, 'Mapa de clases de activos'), deudas.length > 0 && [' y ', h('a', { href: '#leccion-2-5-1' }, 'Deuda')], '.')),
+    h('p', { class: 'nota' }, 'Esto describe tu situación, no la puntúa. Que te vaya bien o no depende de tu plazo, tus reservas y lo que podrías perder, y SUMAH no lo sabe. No es una recomendación de comprar, vender ni devolver nada.'),
+    unoAUno('Lo que tengo, uno a uno', 'Valor del', lista.filter((a) => !esDeuda(a))),
+    unoAUno('Lo que debo, uno a uno', 'Pendiente el', lista.filter(esDeuda)),
+    activos.lista.length < MAX_ACTIVOS ? anadir : h('p', { class: 'nota' }, `Has llegado al máximo de ${MAX_ACTIVOS}.`),
+    h('p', { class: 'nota', style: 'margin-top:1rem' }, 'Las cifras no se actualizan solas, tampoco lo que vas pagando de una deuda: toca un nombre para cambiar la suya.'),
   );
 }
 
-/** Añadir, cambiar o quitar un activo. */
+/** Añadir, cambiar o quitar un activo o una deuda. */
 function pantallaActivo(ruta, { progreso, pintar }) {
   const hoy = fechaLocal();
   const activos = activosValidos(progreso.activos) ? progreso.activos : null;
   const actual = activos?.lista.find((a) => deId(a.id) === ruta);
+  const deuda = actual ? esDeuda(actual) : ruta === NUEVA_DEUDA;
+  const tipos = deuda ? TIPOS_DEUDA : TIPOS_ACTIVO;
   const volver = () => { location.hash = '#mes'; };
-  if ((ruta !== NUEVO && !actual) || (progreso.activos !== null && !activos) || (!actual && activos?.lista.length >= MAX_ACTIVOS)) {
-    return ['Lo que tengo', [h('h1', { tabindex: -1 }, 'No se puede abrir'), h('p', { class: 'bloque' }, 'Vuelve a «Mi cartera» para ver lo que tienes apuntado.'), volverA('#mes')]];
+  if ((![NUEVO, NUEVA_DEUDA].includes(ruta) && !actual) || (progreso.activos !== null && !activos) || (!actual && activos?.lista.length >= MAX_ACTIVOS)) {
+    return [TITULO, [h('h1', { tabindex: -1 }, 'No se puede abrir'), h('p', { class: 'bloque' }, 'Vuelve a «Mi cartera» para ver lo que tienes apuntado.'), volverA('#mes')]];
   }
-  const tipo = h('select', { id: 'tipo' }, TIPOS_ACTIVO.map((t) => h('option', { value: t, selected: t === actual?.tipo }, TIPOS[t])));
-  const nombre = campo({ id: 'nombre', etiqueta: 'Nombre (opcional)', ayuda: 'Para reconocerlo. Por ejemplo, «Cuenta del banco».', inicial: actual?.nombre ?? '' });
-  const valor = campo({ id: 'valor', etiqueta: '¿Cuánto vale hoy?', ayuda: 'Una cifra aproximada basta. Si está en otra moneda, pásala a euros.', unidad: '€', inicial: actual ? enTexto(actual.cent) : '' });
+  const tipo = h('select', { id: 'tipo' }, tipos.map((t) => h('option', { value: t, selected: t === actual?.tipo }, TIPOS[t])));
+  const nombre = campo({ id: 'nombre', etiqueta: 'Nombre (opcional)', ayuda: `Para reconocer${deuda ? 'la' : 'lo'}. Por ejemplo, ${deuda ? '«Préstamo del coche»' : '«Cuenta del banco»'}.`, inicial: actual?.nombre ?? '' });
+  const valor = campo({ id: 'valor', etiqueta: deuda ? '¿Cuánto te queda por pagar?' : '¿Cuánto vale hoy?', ayuda: deuda ? 'Lo pendiente en total, no la cuota del mes. Suele venir en la web o en el recibo del banco.' : 'Una cifra aproximada basta. Si está en otra moneda, pásala a euros.', unidad: '€', inicial: actual ? enTexto(actual.cent) : '' });
   const borrado = h('div', null, accion('Quitar de la lista', () => {
-    borrado.replaceChildren(h('p', null, '¿Quitarlo de la lista? No se puede deshacer.'), h('div', { class: 'acciones' },
+    borrado.replaceChildren(h('p', null, `¿Quitar${deuda ? 'la' : 'lo'} de la lista? No se puede deshacer.`), h('div', { class: 'acciones' },
       accion('Quitar', () => { progreso.activos = quitarActivo(activos, actual.id); volver(); }), accion('Cancelar', () => pintar(), 'boton segundo')));
     borrado.querySelector('.segundo').focus();
   }, 'enlace'));
   return [actual ? 'Cambiar' : 'Añadir', [
-    h('p', { class: 'ruta' }, 'Lo que tengo'), h('h1', { tabindex: -1 }, actual ? 'Cambiar' : 'Añadir algo que tengo'),
+    h('p', { class: 'ruta' }, deuda ? 'Lo que debo' : 'Lo que tengo'), h('h1', { tabindex: -1 }, actual ? 'Cambiar' : deuda ? 'Añadir una deuda' : 'Añadir algo que tengo'),
     formulario(() => {
       nombre.error(nombre.valor.trim().length > MAX_NOMBRE ? `Usa como máximo ${MAX_NOMBRE} caracteres.` : '');
       const cent = valor.importe();
@@ -3391,7 +3433,7 @@ function pantalla(hash) {
   if (hash.startsWith('#calculadora')) return calculadora(hash);
   if (hash === '#mes') return pantallaMes({ progreso, pintar });
   if (hash === '#copia') return pantallaCopia({ progreso, pintar });
-  if (hash.startsWith('#mes-activo')) return pantallaActivo(hash, { progreso, pintar });
+  if (hash.startsWith('#mes-activo') || hash === '#mes-deuda') return pantallaActivo(hash, { progreso, pintar });
   if (hash.startsWith('#ahorrometro') || hash.startsWith('#mes-')) return pantallaAhorrometro(hash, { progreso, datos, pintar });
   const m = hash.match(/^#(leccion|pregunta|repaso|final)-(\d+)-(\d+)(?:-(\d+))?$/);
   const l = m && datos.lecciones.get(`${m[2]}.${m[3]}`);
