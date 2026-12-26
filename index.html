@@ -84,11 +84,12 @@ th:first-child,td:first-child{text-align:left}th{font-weight:600;vertical-align:
 
 .leyenda{display:flex;flex-wrap:wrap;gap:.2rem 1.25rem;font-size:1rem;margin:0 0 .4rem;padding:0!important;list-style:none}
 .leyenda li{margin:0!important;display:flex;align-items:center;gap:.5rem}
-.leyenda i{width:1rem;height:.3rem;border-radius:2px;background:var(--neutro)}.leyenda .fuerte i{background:var(--acento)}.leyenda.areas i{height:.9rem}
+.leyenda i{width:1rem;height:.3rem;border-radius:2px;background:var(--neutro)}.leyenda .fuerte i{background:var(--acento)}.leyenda .trazos i{background:repeating-linear-gradient(90deg,var(--tinta) 0 .3rem,transparent 0 .5rem)}.leyenda.areas i{height:.9rem}
 .grafico{display:block;width:100%;height:250px;touch-action:pan-y}
 .grafico text{fill:var(--suave);font-size:13px;font-variant-numeric:tabular-nums}
 .grafico .reja{stroke:var(--linea)}.grafico .guia{stroke:var(--campo)}
 .grafico .linea{fill:none;stroke:var(--neutro);stroke-width:2}.grafico .linea.fuerte{stroke:var(--acento);stroke-width:3}
+.grafico .linea.trazos{stroke:var(--tinta);stroke-dasharray:4 3}
 .grafico .area{fill:var(--neutro);stroke:var(--fondo);stroke-width:2}.grafico .area.fuerte{fill:var(--acento)}
 .lectura{min-height:3.2em;margin:.35rem 0 0;font-size:1rem;font-variant-numeric:tabular-nums}
 
@@ -1544,17 +1545,24 @@ function marcas(min, max, cuantas) {
   return Array.from({ length: ultima - primera + 1 }, (_, i) => (primera + i) * paso);
 }
 
-function etiquetaEje(v) {
+/** Decimales que necesita una marca para no confundirse con la siguiente. */
+const decimalesDe = (paso) => [0, 1, 2].find((d) => Math.abs(paso - Number(paso.toFixed(d))) < 1e-9) ?? 3;
+
+/** Cómo se lee un valor según la unidad del eje vertical de la lección. */
+const enUnidad = (unidad) => ({ puntos: (v) => numero(v, 1), $: (v) => `${numero(v)}\u00a0$` })[unidad] ?? euros;
+
+function etiquetaEje(v, decimales) {
   for (const [corte, letra] of [[1e12, ' B'], [1e6, ' M']]) if (v >= corte) return `${numero(v / corte, Number.isInteger(v / corte) ? 0 : 1)}${letra}`;
-  return numero(v, 0);
+  return numero(v, decimales);
 }
 
 /**
  * ejeX: el de la lección; sin él, o si no va en % o en meses, el eje son años.
- * series: [{ nombre, puntos: [[x, y]] }], la última es la destacada.
+ * vertical (ejeY de la lección): solo se usa su unidad, para leer los valores.
+ * series: [{ nombre, puntos: [[x, y]] }], la última es la destacada. Con tres, la primera va a trazos.
  * apilado: cada serie se suma a la anterior y el eje empieza en 0.
  */
-function grafico({ series, ejeX, apilado = false, alternativaTexto, enMoneda = euros }) {
+function grafico({ series, ejeX, ejeY: vertical, apilado = false, alternativaTexto, enMoneda = enUnidad(vertical?.unidad) }) {
   const enPorcentaje = ejeX?.unidad === '%';
   const periodo = { meses: 'Mes', días: 'Día' }[ejeX?.unidad] ?? 'Año';
   const n = series[0].puntos.length;
@@ -1564,7 +1572,8 @@ function grafico({ series, ejeX, apilado = false, alternativaTexto, enMoneda = e
   const minimo = Math.min(...valores);
   const ejeY = marcas(apilado || minimo < Math.max(...valores) / 2 ? 0 : minimo, Math.max(...valores), 4);
   const [y0, y1] = [ejeY[0], ejeY.at(-1)];
-  const fuerte = (k) => (k === series.length - 1 ? ' fuerte' : '');
+  const decimales = decimalesDe(ejeY[1] - ejeY[0]);
+  const fuerte = (k) => (k === series.length - 1 ? ' fuerte' : k === series.length - 3 ? ' trazos' : '');
 
   const lienzo = svg('svg', { class: 'grafico', role: 'img', 'aria-label': alternativaTexto });
   const lectura = h('p', { class: 'lectura' });
@@ -1588,7 +1597,7 @@ function grafico({ series, ejeX, apilado = false, alternativaTexto, enMoneda = e
     lienzo.replaceChildren(
       ...ejeY.flatMap((v) => [
         svg('line', { class: 'reja', x1: MARGEN.izquierda, x2: ancho - MARGEN.derecha, y1: py(v), y2: py(v) }),
-        svg('text', { x: MARGEN.izquierda - 8, y: py(v) + 4, 'text-anchor': 'end' }, etiquetaEje(v)),
+        svg('text', { x: MARGEN.izquierda - 8, y: py(v) + 4, 'text-anchor': 'end' }, etiquetaEje(v, decimales)),
       ]),
       ...marcasX.map((x) => svg('text', { x: px(x), y: ALTO - 10, 'text-anchor': 'middle' }, x !== xs[0] ? String(x) : enPorcentaje ? `${x} %` : `${periodo} ${x}`)),
       ...cimas.map((ys, k) => (apilado
@@ -1608,10 +1617,10 @@ function grafico({ series, ejeX, apilado = false, alternativaTexto, enMoneda = e
 
   return h('div', null,
     h('ul', { class: `leyenda${apilado ? ' areas' : ''}` }, series.map((s, k) => h('li', { class: fuerte(k).trim() }, h('i'), s.nombre))),
-    lienzo, lectura, y0 > 0 && h('p', { class: 'nota' }, `El eje vertical empieza en ${numero(y0, 0)}, no en 0, para que se vea la diferencia.`));
+    lienzo, lectura, y0 > 0 && h('p', { class: 'nota' }, `El eje vertical empieza en ${numero(y0, decimales)}, no en 0, para que se vea la diferencia.`));
 }
 
-return { marcas, grafico };
+return { marcas, decimalesDe, enUnidad, grafico };
 })();
 modulos['app/js/bloques.js'] = (() => {
 // Presentación de los bloques de una lección.
